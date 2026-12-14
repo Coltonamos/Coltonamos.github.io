@@ -1,409 +1,1076 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Flappy-Style 🐦</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delaware FirstMap 2023 LiDAR Elevation Explorer</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Esri Leaflet for ArcGIS ImageServer / Dynamic Layers -->
+  <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js" crossorigin=""></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
   <style>
-    :root{
-      --bg:#0d1b2a; /* deep navy */
-      --ground:#1b263b; /* slate */
-      --accent:#e0fbfc; /* pale */
-      --bright:#98c1d9; /* sky */
-      --pipe:#4cc9f0; /* cyan */
-      --pipe-dark:#4361ee; /* indigo */
-      --success:#06d6a0;
-      --danger:#ef476f;
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
     }
-    html,body{
-      margin:0; height:100%; background:linear-gradient(180deg, var(--bg), #132238 60%, #0b1625 100%);
-      color:var(--accent); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji", "Segoe UI Emoji";
-      overscroll-behavior: none;
+
+    #map {
+      height: 100%;
+      width: 100%;
+      z-index: 0;
+      cursor: crosshair;
     }
-    .wrap{
-      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-    /* Canvas container keeps aspect on desktop but uses full screen on mobile */
-    .stage{
-      position:relative; width: min(100vw, 720px); height:min(100vh, 1280px);
-      aspect-ratio: 9/16; /* phone portrait */
-      max-height: 100vh; max-width: 100vw;
-      border-radius: 16px; overflow:hidden; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    ::-webkit-scrollbar-track {
       background: transparent;
-      touch-action: none; /* prevent double-tap zoom */
     }
-    canvas{ width:100%; height:100%; display:block; background:transparent; }
-
-    .hud{ position:absolute; inset:0; pointer-events:none; }
-    .topbar{ position:absolute; top:12px; left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .score{ font-weight:700; letter-spacing:.5px; text-shadow:0 2px 6px rgba(0,0,0,.6); }
-    .chip{ pointer-events:auto; user-select:none; cursor:pointer; border:none; background:rgba(255,255,255,.08); color:var(--accent); padding:.55rem .8rem; border-radius:999px; font-weight:600; backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-    .chip:active{ transform: translateY(1px); }
-
-    .center{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; }
-    .card{ pointer-events:auto; background:rgba(10,16,27,.85); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:18px 20px; max-width: 460px; box-shadow:0 12px 30px rgba(0,0,0,.45); }
-    .title{ font-size: clamp(20px, 3.8vw, 32px); font-weight:800; margin:.2rem 0 .6rem; }
-    .subtitle{ opacity:.9; font-size: clamp(14px, 2.6vw, 16px); }
-    .btns{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:12px; }
-    .btn{
-      pointer-events:auto; user-select:none; cursor:pointer; border:none; border-radius:12px; padding:10px 14px; font-weight:800; letter-spacing:.3px;
-      color:#02111b; background:linear-gradient(180deg, #e0fbfc, #c7f1ff); box-shadow: 0 6px 18px rgba(0,0,0,.3);
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.5);
+      border-radius: 9999px;
     }
-    .btn.alt{ background:linear-gradient(180deg, #ffe3ec, #ffc2d1); }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.8);
+    }
 
-    /* On-screen tap zone hint (mobile) */
-    .tap-hint{ position:absolute; bottom:18px; left:50%; transform:translateX(-50%); opacity:.85; font-weight:700; font-size:14px; background:rgba(255,255,255,.08); padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.12); }
+    /* Custom Leaflet Popup styling */
+    .leaflet-popup-content-wrapper {
+      border-radius: 0.875rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      padding: 0;
+      overflow: hidden;
+    }
+    .leaflet-popup-content {
+      margin: 0;
+      min-width: 240px;
+    }
+    .leaflet-container a.leaflet-popup-close-button {
+      top: 8px;
+      right: 8px;
+      color: #64748b;
+      font-size: 18px;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .leaflet-container a.leaflet-popup-close-button:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+    }
 
-    .ground{ position:absolute; left:0; right:0; bottom:0; height: 70px; background: linear-gradient(180deg, var(--ground), #0f1a2c); box-shadow: 0 -8px 20px rgba(0,0,0,.35) inset; }
-
-    /* Accessibility */
-    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+    /* Pulse marker animation */
+    @keyframes pulse-ring {
+      0% {
+        transform: scale(0.7);
+        opacity: 0.85;
+      }
+      80%, 100% {
+        transform: scale(2.2);
+        opacity: 0;
+      }
+    }
+    .marker-pulse {
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
   </style>
 </head>
-<body>
-  <div class="wrap">
-    <div class="stage" id="stage" aria-label="Flappy style game. Tap or press Space to flap.">
-      <canvas id="game" aria-hidden="true"></canvas>
-      <div class="ground" aria-hidden="true"></div>
+<body class="bg-slate-900 text-slate-800 antialiased select-none">
 
-      <div class="hud">
-        <div class="topbar">
-          <div class="score" id="score">Score: 0</div>
-          <div style="display:flex; gap:8px;">
-            <button class="chip" id="pauseBtn" aria-label="Pause">⏸️</button>
-            <button class="chip" id="muteBtn" aria-label="Toggle sound">🔊</button>
+  <!-- Full-Screen Map Container -->
+  <div id="map"></div>
+
+  <!-- Toast Notification (replaces alert) -->
+  <div id="toast" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-[1200] pointer-events-none opacity-0 transition-all duration-300 transform translate-y-2">
+    <div class="bg-slate-900/95 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-xl border border-slate-700/80 flex items-center gap-2 backdrop-blur-md">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+      <span id="toast-message">Copied to clipboard</span>
+    </div>
+  </div>
+
+  <!-- Top Left Floating Control Panel -->
+  <div class="fixed top-3 left-3 right-3 sm:right-auto sm:w-96 z-[1000] flex flex-col gap-2.5 max-h-[calc(100vh-4.5rem)] pointer-events-none">
+
+    <!-- Header & Search Card -->
+    <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+            <i data-lucide="mountain-snow" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-sm font-bold text-slate-900 leading-tight">DE LiDAR Elevation Explorer</h1>
+            <p class="text-[11px] text-slate-500 font-medium">FirstMap 2023 DEM • Click map to sample</p>
+          </div>
+        </div>
+        <button id="toggle-panel-btn" title="Collapse/Expand Panel" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
+          <i data-lucide="chevron-up" id="toggle-panel-icon" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Search / Fly-to Input -->
+      <div id="collapsible-header-controls">
+        <form id="search-form" class="relative flex items-center">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"></i>
+          <input
+            type="text"
+            id="search-input"
+            placeholder="Search place or lat, lng (e.g., 39.1582, -75.5244)"
+            class="w-full pl-9 pr-16 py-2 text-xs bg-slate-100/90 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none transition text-slate-800 placeholder:text-slate-400"
+          />
+          <button
+            type="submit"
+            class="absolute right-1.5 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded-lg transition shadow-sm"
+          >
+            Go
+          </button>
+        </form>
+
+        <!-- Quick Delaware Presets -->
+        <div class="flex items-center gap-1.5 mt-2 overflow-x-auto pb-0.5">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">Presets:</span>
+          <button type="button" data-lat="39.1582" data-lng="-75.5244" data-name="Dover (Capitol)" class="preset-btn px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg transition shrink-0">Dover</button>
+          <button type="button" data-lat="39.8396" data-lng="-75.5685" data-name="Ebright Azimuth (DE High Point)" class="preset-btn px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg transition shrink-0">High Point</button>
+          <button type="button" data-lat="39.7447" data-lng="-75.5484" data-name="Wilmington Riverfront" class="preset-btn px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg transition shrink-0">Wilmington</button>
+          <button type="button" data-lat="38.7746" data-lng="-75.1393" data-name="Cape Henlopen" class="preset-btn px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 rounded-lg transition shrink-0">Cape Henlopen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Point Inspection Card -->
+    <div id="inspector-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto transition-all">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Selected Point</h2>
+        </div>
+        <span id="source-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+          Ready
+        </span>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="py-4 px-2 text-center bg-slate-50/80 rounded-xl border border-dashed border-slate-200">
+        <i data-lucide="map-pin" class="w-6 h-6 text-blue-500 mx-auto mb-1.5"></i>
+        <p class="text-xs font-medium text-slate-700">Click anywhere on the map</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">Drop a marker to inspect exact coordinates & ground elevation</p>
+      </div>
+
+      <!-- Populated Readout -->
+      <div id="point-details" class="hidden space-y-2.5">
+        <!-- Elevation Hero Box -->
+        <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-3 shadow-inner relative overflow-hidden">
+          <div class="flex items-start justify-between">
+            <div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ground Elevation</div>
+              <div id="elev-primary" class="text-2xl font-bold font-mono tracking-tight text-white mt-0.5 flex items-baseline gap-1.5">
+                -- <span class="text-xs font-sans font-normal text-slate-300">ft</span>
+              </div>
+              <div id="elev-secondary" class="text-xs font-mono text-emerald-400 mt-0.5">
+                -- m
+              </div>
+            </div>
+            <button id="copy-elev-btn" title="Copy Elevation" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <!-- Loading Spinner Overlay inside Elevation Card -->
+          <div id="elev-loading" class="hidden absolute inset-0 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center gap-2 text-xs font-medium text-blue-300">
+            <svg class="animate-spin h-4 w-4 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Querying DEM Raster...
           </div>
         </div>
 
-        <div class="center" id="startScreen">
-          <div class="card">
-            <div class="title">Flap to Fly 🐦</div>
-            <div class="subtitle">Tap, click, or press <b>Space</b> / <b>↑</b> to flap. Avoid the pipes, score points, beat your best!</div>
-            <div class="btns">
-              <button class="btn" id="playBtn">Play</button>
-              <button class="btn alt" id="howBtn">How to Play</button>
-            </div>
+        <!-- Coordinates Grid -->
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Latitude</div>
+            <div id="coord-lat-dd" class="text-xs font-mono font-semibold text-slate-800 mt-0.5">--</div>
+            <div id="coord-lat-dms" class="text-[10px] font-mono text-slate-500 mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Longitude</div>
+            <div id="coord-lng-dd" class="text-xs font-mono font-semibold text-slate-800 mt-0.5">--</div>
+            <div id="coord-lng-dms" class="text-[10px] font-mono text-slate-500 mt-0.5">--</div>
           </div>
         </div>
 
-        <div class="center" id="howScreen" style="display:none;">
-          <div class="card">
-            <div class="title">How to Play</div>
-            <div class="subtitle" style="text-align:left;">
-              • Tap anywhere, click, or press Space / ↑ to flap.<br>
-              • Slide through gaps between pipes to score.<br>
-              • Game speeds up as you score more.<br>
-              • Pause with ⏸️ or press <b>P</b>.<br>
-              • Best score is saved on your device.
-            </div>
-            <div class="btns">
-              <button class="btn" id="backBtn">Back</button>
-              <button class="btn alt" id="playBtn2">Play</button>
-            </div>
-          </div>
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2 pt-0.5">
+          <button id="copy-all-btn" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+            <i data-lucide="clipboard-copy" class="w-3.5 h-3.5"></i>
+            Copy Full Report
+          </button>
+          <button id="copy-coords-btn" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5" title="Copy Lat, Lng">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+            Lat, Lng
+          </button>
         </div>
+      </div>
+    </div>
 
-        <div class="center" id="gameOver" style="display:none;">
-          <div class="card">
-            <div class="title">Game Over 💥</div>
-            <div id="finalStats" class="subtitle">Score: 0 · Best: 0</div>
-            <div class="btns">
-              <button class="btn" id="retryBtn">Retry</button>
-              <button class="btn alt" id="menuBtn">Menu</button>
-            </div>
-          </div>
+    <!-- Dropped Points History Card -->
+    <div id="history-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto flex flex-col max-h-56">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-1.5">
+          <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600">Point History (<span id="history-count">0</span>)</h3>
         </div>
+        <div class="flex items-center gap-1">
+          <button id="export-csv-btn" title="Export History as CSV" class="hidden px-2 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition">
+            CSV
+          </button>
+          <button id="clear-history-btn" title="Clear All Points" class="hidden px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition">
+            Clear
+          </button>
+        </div>
+      </div>
 
-        <div class="tap-hint" id="tapHint">Tap / Space to flap</div>
+      <div id="history-list" class="overflow-y-auto space-y-1.5 pr-1 flex-1">
+        <p id="history-empty" class="text-[11px] text-slate-400 italic py-2 text-center">No points dropped yet.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Top Right Floating Layer & Basemap Switcher -->
+  <div class="fixed bottom-12 sm:bottom-auto sm:top-3 right-3 z-[1000] flex flex-col items-end gap-2">
+    <button
+      id="layers-toggle-btn"
+      class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
+    >
+      <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+      <span>Map Layers</span>
+    </button>
+
+    <div id="layers-popover" class="hidden w-64 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/80 p-3.5 space-y-3">
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Basemap</div>
+        <div class="grid grid-cols-1 gap-1.5" id="basemap-options">
+          <label class="flex items-center gap-2.5 p-2 rounded-xl border border-blue-200 bg-blue-50/70 cursor-pointer text-xs font-medium text-slate-800">
+            <input type="radio" name="basemap" value="topo" checked class="accent-blue-600" />
+            <span>Topographic (Esri World Topo)</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-medium text-slate-700">
+            <input type="radio" name="basemap" value="streets" class="accent-blue-600" />
+            <span>Streets (OpenStreetMap)</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-medium text-slate-700">
+            <input type="radio" name="basemap" value="satellite" class="accent-blue-600" />
+            <span>Satellite Imagery (Esri)</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-medium text-slate-700">
+            <input type="radio" name="basemap" value="dark" class="accent-blue-600" />
+            <span>Dark Canvas (CartoDB)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-200 pt-2.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Delaware DEM Overlays</div>
+        <label class="flex items-start gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+          <input type="checkbox" id="toggle-dem-overlay" class="mt-0.5 accent-blue-600 rounded" />
+          <div class="text-xs">
+            <div class="font-semibold text-slate-800">DE 2023 LiDAR DEM Overlay</div>
+            <div class="text-[10px] text-slate-500">FirstMap Elevation ImageServer</div>
+          </div>
+        </label>
+
+        <!-- Opacity Slider -->
+        <div id="dem-opacity-control" class="hidden mt-2 px-2">
+          <div class="flex justify-between text-[10px] font-medium text-slate-500 mb-1">
+            <span>Overlay Opacity</span>
+            <span id="dem-opacity-val">55%</span>
+          </div>
+          <input type="range" id="dem-opacity-slider" min="10" max="100" value="55" class="w-full accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+        </div>
       </div>
     </div>
   </div>
 
-  <audio id="sfxFlap" preload="auto">
-    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACwAAAA" type="audio/wav" />
-  </audio>
-  <audio id="sfxPoint" preload="auto">
-    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACwAAAA" type="audio/wav" />
-  </audio>
-  <audio id="sfxHit" preload="auto">
-    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACwAAAA" type="audio/wav" />
-  </audio>
+  <!-- Bottom Live Cursor Coordinates Bar -->
+  <div class="fixed bottom-3 left-3 z-[1000] hidden sm:flex items-center gap-3 bg-slate-900/90 backdrop-blur-md text-slate-200 px-3.5 py-1.5 rounded-full text-[11px] font-mono shadow-lg border border-slate-700/70">
+    <span class="flex items-center gap-1.5">
+      <i data-lucide="mouse-pointer-2" class="w-3 h-3 text-blue-400"></i>
+      <span id="live-cursor-coords">39.15820° N, 75.52440° W</span>
+    </span>
+    <span class="text-slate-600">|</span>
+    <button id="locate-me-btn" class="hover:text-white flex items-center gap-1 font-sans font-medium transition" title="Center on My GPS Location">
+      <i data-lucide="navigation" class="w-3 h-3 text-emerald-400"></i>
+      My Location
+    </button>
+  </div>
 
   <script>
-    (()=>{
-      const canvas = document.getElementById('game');
-      const ctx = canvas.getContext('2d');
-      const stage = document.getElementById('stage');
-      const scoreEl = document.getElementById('score');
-      const startScreen = document.getElementById('startScreen');
-      const howScreen = document.getElementById('howScreen');
-      const gameOver = document.getElementById('gameOver');
-      const finalStats = document.getElementById('finalStats');
-      const tapHint = document.getElementById('tapHint');
+    // Initialize Lucide icons
+    lucide.createIcons();
 
-      const playBtn = document.getElementById('playBtn');
-      const playBtn2 = document.getElementById('playBtn2');
-      const howBtn = document.getElementById('howBtn');
-      const backBtn = document.getElementById('backBtn');
-      const retryBtn = document.getElementById('retryBtn');
-      const menuBtn = document.getElementById('menuBtn');
+    // =========================================================================
+    // CONFIGURATION & CONSTANTS
+    // =========================================================================
+    const DOVER_COORDS = [39.1582, -75.5244];
+    const INITIAL_ZOOM = 11;
 
-      const pauseBtn = document.getElementById('pauseBtn');
-      const muteBtn = document.getElementById('muteBtn');
+    // Delaware FirstMap 2023 LiDAR DEM ImageServer Endpoint
+    const DE_DEM_SERVICE_URL = 'https://imagery.firstmap.delaware.gov/imagery/rest/services/Elevation_SP/DE_Lidar_DEM_2023/ImageServer';
+    const DE_DEM_IDENTIFY_URL = `${DE_DEM_SERVICE_URL}/identify`;
 
-      const sfxFlap = document.getElementById('sfxFlap');
-      const sfxPoint = document.getElementById('sfxPoint');
-      const sfxHit = document.getElementById('sfxHit');
+    // Approximate bounding box for Delaware to prioritize FirstMap DEM queries
+    const DE_BOUNDS = {
+      minLat: 38.44,
+      maxLat: 39.85,
+      minLng: -75.80,
+      maxLng: -74.98
+    };
 
-      // Simple SFX placeholders: intentionally silent but valid to keep UI consistent.
-      let muted = false;
-      function playSfx(a){ if(muted) return; try{ a.currentTime = 0; a.play(); }catch(e){} }
+    const METERS_TO_FEET = 3.280839895;
+    const FEET_TO_METERS = 0.3048;
 
-      let DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-      let W=0, H=0, GROUND=70; // CSS pixels
+    // Application State
+    let droppedPoints = [];
+    let activePointId = null;
+    let markersLayer = L.layerGroup();
+    let demOverlayLayer = null;
 
-      const state = { phase: 'menu', score: 0, best: Number(localStorage.getItem('flappy_best')||0), time: 0, paused:false };
+    // =========================================================================
+    // MAP INITIALIZATION & BASEMAPS
+    // =========================================================================
+    const basemaps = {
+      topo: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, METI, TomTom',
+        maxZoom: 19
+      }),
+      streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+      }),
+      satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, USDA FSA, USGS',
+        maxZoom: 19
+      }),
+      dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      })
+    };
 
-      const bird = { x: 0, y: 0, r: 16, vy: 0, gravity: 0.5, flap: -8.5, alive: true, rot:0 };
-      let pipes = [];
-      const pipeConf = { w: 70, gap: 170, speed: 3.2, spawnEvery: 1400, lastSpawn: 0 };
+    let currentBasemap = basemaps.topo;
 
-      function resize(){
-        const rect = stage.getBoundingClientRect();
-        W = Math.floor(rect.width); H = Math.floor(rect.height);
-        canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
-        ctx.setTransform(DPR,0,0,DPR,0,0);
-      }
-      new ResizeObserver(resize).observe(stage);
-      resize();
+    const map = L.map('map', {
+      center: DOVER_COORDS,
+      zoom: INITIAL_ZOOM,
+      layers: [currentBasemap],
+      zoomControl: false // We'll position zoom control cleanly
+    });
 
-      function reset(){
-        state.score = 0; state.time = 0; state.paused=false;
-        bird.x = Math.floor(W*0.28); bird.y = Math.floor(H*0.45); bird.vy = 0; bird.alive = true; bird.rot=0;
-        pipes = [];
-        pipeConf.gap = clamp(H*0.18, 130, 210);
-        pipeConf.speed = clamp(W/240, 2.6, 4.6);
-        pipeConf.w = clamp(W*0.09, 56, 84);
-        pipeConf.spawnEvery = clamp(1100, 1000, 1600);
-        pipeConf.lastSpawn = 0;
-        updateScore();
-      }
+    // Add Zoom Control to bottom-right so it doesn't collide with our top-left card
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.control.scale({ position: 'bottomright', imperial: true, metric: true }).addTo(map);
 
-      function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+    markersLayer.addTo(map);
 
-      function flap(){
-        if(state.phase==='menu') start();
-        else if(state.phase==='over') { return; }
-        if(!bird.alive) return;
-        bird.vy = bird.flap; playSfx(sfxFlap);
-      }
+    // Initialize Esri Leaflet ImageMapLayer for the Delaware 2023 LiDAR DEM
+    if (L.esri && L.esri.imageMapLayer) {
+      demOverlayLayer = L.esri.imageMapLayer({
+        url: DE_DEM_SERVICE_URL,
+        opacity: 0.55,
+        attribution: 'Delaware FirstMap 2023 LiDAR DEM'
+      });
+    }
 
-      function start(){
-        hide(startScreen); hide(howScreen); hide(gameOver);
-        state.phase='play'; tapHint.style.display='block'; reset();
-      }
+    // =========================================================================
+    // COORDINATE FORMATTING HELPERS
+    // =========================================================================
+    function toDMS(deg, isLat) {
+      const absolute = Math.abs(deg);
+      const degrees = Math.floor(absolute);
+      const minutesNotTruncated = (absolute - degrees) * 60;
+      const minutes = Math.floor(minutesNotTruncated);
+      const seconds = ((minutesNotTruncated - minutes) * 60).toFixed(2);
+      const direction = isLat ? (deg >= 0 ? 'N' : 'S') : (deg >= 0 ? 'E' : 'W');
+      return `${degrees}° ${String(minutes).padStart(2, '0')}' ${String(seconds).padStart(5, '0')}" ${direction}`;
+    }
 
-      function showHow(){ hide(startScreen); show(howScreen); }
-      function backToMenu(){ hide(howScreen); show(startScreen); }
+    function isInsideDelaware(lat, lng) {
+      return (
+        lat >= DE_BOUNDS.minLat &&
+        lat <= DE_BOUNDS.maxLat &&
+        lng >= DE_BOUNDS.minLng &&
+        lng <= DE_BOUNDS.maxLng
+      );
+    }
 
-      function show(el){ el.style.display='flex'; }
-      function hide(el){ el.style.display='none'; }
+    // =========================================================================
+    // ELEVATION QUERY ENGINE (FirstMap DE ImageServer + USGS EPQS + Open-Elevation)
+    // =========================================================================
+    async function fetchElevation(lat, lng) {
+      // 1. Primary: Delaware FirstMap 2023 LiDAR DEM ImageServer (/identify)
+      // Note: FirstMap DE_Lidar_DEM_2023 vertical datum is NAVD88 in US Survey Feet.
+      if (isInsideDelaware(lat, lng)) {
+        try {
+          const geometry = JSON.stringify({
+            x: lng,
+            y: lat,
+            spatialReference: { wkid: 4326 }
+          });
 
-      function updateScore(){ scoreEl.textContent = `Score: ${state.score}`; }
+          const params = new URLSearchParams({
+            f: 'json',
+            geometry: geometry,
+            geometryType: 'esriGeometryPoint',
+            returnGeometry: 'false',
+            returnCatalogItems: 'false'
+          });
 
-      function spawnPipe(){
-        const margin = 40; // keep gaps away from very top/bottom
-        const gapCenter = clamp(rand(margin, H - GROUND - margin), margin+pipeConf.gap/2, H - GROUND - margin - pipeConf.gap/2);
-        const x = W + pipeConf.w;
-        pipes.push({ x, w: pipeConf.w, gapCenter, passed:false });
-      }
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-      function rand(a,b){ return a + Math.random()*(b-a); }
+          const response = await fetch(`${DE_DEM_IDENTIFY_URL}?${params.toString()}`, {
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
 
-      function tick(dt){
-        if(state.phase!=='play' || state.paused) return;
-        state.time += dt;
-        // spawn pipes
-        if(state.time - pipeConf.lastSpawn > pipeConf.spawnEvery){
-          pipeConf.lastSpawn = state.time; spawnPipe();
-        }
-        // physics
-        bird.vy += bird.gravity; bird.y += bird.vy; bird.rot = Math.atan2(bird.vy, 10);
-
-        // move pipes and score
-        for(let i=pipes.length-1;i>=0;i--){
-          const p = pipes[i]; p.x -= pipeConf.speed;
-          if(!p.passed && p.x + p.w < bird.x - bird.r){
-            p.passed = true; state.score++; playSfx(sfxPoint); updateScore();
-            // slight difficulty ramp
-            pipeConf.speed = Math.min(pipeConf.speed + 0.03, 6);
+          if (response.ok) {
+            const data = await response.json();
+            if (data && data.value !== undefined && data.value !== null && data.value !== 'NoData') {
+              const numericVal = parseFloat(data.value);
+              if (!isNaN(numericVal) && numericVal > -500 && numericVal < 20000) {
+                // Delaware FirstMap DEM pixel values are in Feet (NAVD88)
+                const feet = numericVal;
+                const meters = feet * FEET_TO_METERS;
+                return {
+                  feet,
+                  meters,
+                  source: 'DE FirstMap 2023 LiDAR'
+                };
+              }
+            }
           }
-          if(p.x + p.w < -10) pipes.splice(i,1);
-        }
-        // collisions
-        if(bird.y - bird.r < 0){ bird.y = bird.r; bird.vy=0; }
-        if(bird.y + bird.r > H - GROUND){
-          bird.y = H - GROUND - bird.r; die();
-        }
-        for(const p of pipes){
-          if(circleRectCollide(bird.x, bird.y, bird.r, p.x, 0, p.w, p.gapCenter - pipeConf.gap/2)) { die(); break; }
-          if(circleRectCollide(bird.x, bird.y, bird.r, p.x, p.gapCenter + pipeConf.gap/2, p.w, H - GROUND - (p.gapCenter + pipeConf.gap/2))) { die(); break; }
+        } catch (err) {
+          console.warn('FirstMap DE DEM query unavailable or outside coverage, falling back:', err);
         }
       }
 
-      function circleRectCollide(cx,cy,cr, rx,ry,rw,rh){
-        const nearestX = Math.max(rx, Math.min(cx, rx+rw));
-        const nearestY = Math.max(ry, Math.min(cy, ry+rh));
-        const dx = cx - nearestX; const dy = cy - nearestY;
-        return (dx*dx + dy*dy) <= cr*cr;
-      }
+      // 2. Secondary Fallback: USGS Elevation Point Query Service (EPQS - North America)
+      try {
+        const usgsUrl = `https://epqs.nationalmap.gov/v1/json?x=${lng}&y=${lat}&wkid=4326&units=Feet&includeDate=false`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-      function die(){
-        if(!bird.alive) return; bird.alive=false; playSfx(sfxHit);
-        state.phase='over';
-        state.best = Math.max(state.best, state.score);
-        localStorage.setItem('flappy_best', String(state.best||0));
-        finalStats.textContent = `Score: ${state.score} · Best: ${state.best}`;
-        setTimeout(()=>{ show(gameOver); tapHint.style.display='none'; }, 380);
-      }
+        const response = await fetch(usgsUrl, { signal: controller.signal });
+        clearTimeout(timeoutId);
 
-      function draw(){
-        // sky gradient (already in body, but draw stars)
-        ctx.clearRect(0,0,W,H);
-        // Parallax stars
-        const t = performance.now()*0.0002;
-        for(let i=0;i<40;i++){
-          const x = (i*97 + t*60) % W;
-          const y = (i*53 % (H- GROUND - 40)) + 20;
-          ctx.globalAlpha = 0.35 + 0.65*((i%7)/7);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(W - x, y, 2, 2);
+        if (response.ok) {
+          const data = await response.json();
+          const val = parseFloat(data.value);
+          if (!isNaN(val) && val > -1000 && val < 30000) {
+            return {
+              feet: val,
+              meters: val * FEET_TO_METERS,
+              source: 'USGS 3DEP EPQS'
+            };
+          }
         }
-        ctx.globalAlpha = 1;
+      } catch (err) {
+        console.warn('USGS EPQS fallback failed, trying Open-Elevation:', err);
+      }
 
-        // pipes
-        for(const p of pipes){
-          drawPipe(p);
+      // 3. Tertiary Global Fallback: Open-Elevation API
+      try {
+        const openElevUrl = `https://api.open-elevation.com/api/v1/lookup?locations=${lat},${lng}`;
+        const response = await fetch(openElevUrl);
+        if (response.ok) {
+          const data = await response.json();
+          if (data && data.results && data.results.length > 0) {
+            const meters = parseFloat(data.results[0].elevation);
+            if (!isNaN(meters)) {
+              return {
+                feet: meters * METERS_TO_FEET,
+                meters: meters,
+                source: 'Open-Elevation DEM'
+              };
+            }
+          }
         }
-        // bird
-        drawBird();
-
-        // ground top line
-        ctx.fillStyle = 'rgba(255,255,255,.06)';
-        ctx.fillRect(0, H - GROUND - 2, W, 2);
+      } catch (err) {
+        console.error('All elevation services failed:', err);
       }
 
-      function drawPipe(p){
-        const topH = p.gapCenter - pipeConf.gap/2;
-        const botY = p.gapCenter + pipeConf.gap/2;
-        const botH = H - GROUND - botY;
+      return null;
+    }
 
-        const grd = ctx.createLinearGradient(0,0,0,H);
-        grd.addColorStop(0, getCssVar('--pipe'));
-        grd.addColorStop(1, getCssVar('--pipe-dark'));
-        ctx.fillStyle = grd;
+    // =========================================================================
+    // MARKER & POPUP RENDERING
+    // =========================================================================
+    function createCustomMarkerIcon(indexNumber, isActive) {
+      const bgClass = isActive
+        ? 'bg-blue-600 ring-4 ring-blue-500/30 scale-110'
+        : 'bg-slate-800 hover:bg-blue-600';
+      const pulseHtml = isActive
+        ? `<span class="absolute inset-0 rounded-full bg-blue-500 marker-pulse"></span>`
+        : '';
 
-        // top pipe
-        roundRect(p.x, 0, p.w, topH, 8); ctx.fill();
-        // bottom pipe
-        roundRect(p.x, botY, p.w, botH, 8); ctx.fill();
+      return L.divIcon({
+        className: 'custom-pin-icon',
+        html: `
+          <div class="relative flex items-center justify-center w-8 h-8 -translate-x-1/2 -translate-y-1/2">
+            ${pulseHtml}
+            <div class="relative z-10 w-7 h-7 rounded-full ${bgClass} text-white font-mono text-xs font-bold flex items-center justify-center shadow-lg border-2 border-white transition-transform">
+              ${indexNumber}
+            </div>
+          </div>
+        `,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+        popupAnchor: [0, -18]
+      });
+    }
 
-        // shine
-        ctx.globalAlpha = .18; ctx.fillStyle = '#fff';
-        ctx.fillRect(p.x + 6, 4, 6, topH-8);
-        ctx.fillRect(p.x + 6, botY+4, 6, botH-8);
-        ctx.globalAlpha = 1;
-      }
+    function buildPopupHTML(point) {
+      const elevText = point.loading
+        ? `<span class="text-blue-600 font-medium animate-pulse">Querying DEM...</span>`
+        : point.elevation
+        ? `<span class="font-bold text-slate-900">${point.elevation.feet.toFixed(2)} ft</span> <span class="text-slate-500">(${point.elevation.meters.toFixed(2)} m)</span>`
+        : `<span class="text-rose-600 font-medium">Unavailable</span>`;
 
-      function drawBird(){
-        const x = bird.x, y = bird.y, r = bird.r;
-        ctx.save();
-        ctx.translate(x,y); ctx.rotate(bird.rot);
+      return `
+        <div class="font-sans text-slate-800">
+          <div class="bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between">
+            <span class="text-xs font-bold tracking-wide">Point #${point.number}${point.label ? ` • ${point.label}` : ''}</span>
+          </div>
+          <div class="p-3 space-y-1.5 text-xs">
+            <div class="flex justify-between gap-4">
+              <span class="text-slate-500 font-medium">Elevation:</span>
+              <span class="font-mono">${elevText}</span>
+            </div>
+            <div class="flex justify-between gap-4">
+              <span class="text-slate-500 font-medium">Latitude:</span>
+              <span class="font-mono font-semibold">${point.lat.toFixed(6)}°</span>
+            </div>
+            <div class="flex justify-between gap-4">
+              <span class="text-slate-500 font-medium">Longitude:</span>
+              <span class="font-mono font-semibold">${point.lng.toFixed(6)}°</span>
+            </div>
+            ${
+              point.elevation
+                ? `<div class="pt-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 flex items-center justify-between">
+                     <span>Source: ${point.elevation.source}</span>
+                   </div>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }
 
-        // body
-        const grd = ctx.createRadialGradient(-6,-6,4, 0,0,r+6);
-        grd.addColorStop(0, '#ffeead');
-        grd.addColorStop(1, '#fca311');
-        ctx.fillStyle = grd;
-        roundRect(-r, -r*0.9, r*2, r*1.8, r*0.6); ctx.fill();
+    // =========================================================================
+    // POINT MANAGEMENT & UI SYNCHRONIZATION
+    // =========================================================================
+    async function dropPointAt(lat, lng, label = '') {
+      // Normalize longitude to [-180, 180]
+      const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
+      const pointId = Date.now() + Math.random();
+      const pointNumber = droppedPoints.length + 1;
 
-        // eye
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r*0.2, -r*0.2, r*0.3, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(r*0.28, -r*0.2, r*0.14, 0, Math.PI*2); ctx.fill();
+      const pointObj = {
+        id: pointId,
+        number: pointNumber,
+        label,
+        lat,
+        lng: wrappedLng,
+        latDMS: toDMS(lat, true),
+        lngDMS: toDMS(wrappedLng, false),
+        elevation: null,
+        loading: true,
+        marker: null,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      };
 
-        // beak
-        ctx.fillStyle = '#ff595e';
-        ctx.beginPath(); ctx.moveTo(r*0.9, 0); ctx.lineTo(r*1.35, r*0.16); ctx.lineTo(r*0.9, r*0.32); ctx.closePath(); ctx.fill();
+      droppedPoints.push(pointObj);
+      activePointId = pointId;
 
-        // wing (flap anim)
-        const flapT = Math.sin(performance.now()*0.02) * 0.5 + 0.5; // 0..1
-        ctx.save(); ctx.translate(-r*0.2, 0); ctx.rotate(-0.9 + flapT*0.6);
-        ctx.fillStyle = '#ffd166'; roundRect(-r*0.7, -r*0.25, r*1.0, r*0.5, r*0.25); ctx.fill();
-        ctx.restore();
+      // Create marker & bind popup
+      const marker = L.marker([lat, wrappedLng], {
+        icon: createCustomMarkerIcon(pointNumber, true)
+      }).addTo(markersLayer);
 
-        ctx.restore();
-      }
-
-      function getCssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-
-      function roundRect(x,y,w,h,r){
-        const rr = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
-        ctx.beginPath();
-        ctx.moveTo(x+rr, y);
-        ctx.arcTo(x+w, y, x+w, y+h, rr);
-        ctx.arcTo(x+w, y+h, x, y+h, rr);
-        ctx.arcTo(x, y+h, x, y, rr);
-        ctx.arcTo(x, y, x+w, y, rr);
-        ctx.closePath();
-      }
-
-      // main loop with fixed timestep
-      let last = performance.now();
-      function loop(now){
-        const dt = Math.min(40, now - last); last = now;
-        if(!state.paused) tick(dt);
-        draw();
-        requestAnimationFrame(loop);
-      }
-      requestAnimationFrame(loop);
-
-      // input
-      function onPress(e){ e.preventDefault(); flap(); }
-      function onKey(e){
-        if(e.code==='Space' || e.code==='ArrowUp') { e.preventDefault(); flap(); }
-        else if(e.code==='KeyP') togglePause();
-      }
-
-      stage.addEventListener('pointerdown', onPress, {passive:false});
-      window.addEventListener('keydown', onKey);
-
-      // UI buttons
-      playBtn.addEventListener('click', start);
-      playBtn2.addEventListener('click', start);
-      howBtn.addEventListener('click', showHow);
-      backBtn.addEventListener('click', backToMenu);
-      retryBtn.addEventListener('click', start);
-      menuBtn.addEventListener('click', ()=>{ hide(gameOver); show(startScreen); state.phase='menu'; });
-
-      function togglePause(){
-        if(state.phase!=='play') return;
-        state.paused = !state.paused;
-        pauseBtn.textContent = state.paused ? '▶️' : '⏸️';
-        tapHint.style.display = state.paused ? 'none' : 'block';
-      }
-      pauseBtn.addEventListener('click', togglePause);
-
-      muteBtn.addEventListener('click', ()=>{
-        muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊';
+      marker.bindPopup(buildPopupHTML(pointObj), { closeButton: true });
+      marker.on('click', () => {
+        selectPoint(pointId, false);
       });
 
-      // reduce hint visibility after a few seconds
-      setInterval(()=>{ if(state.phase==='play' && !state.paused) tapHint.style.opacity = '0.4'; }, 3000);
+      pointObj.marker = marker;
+      refreshAllMarkers();
+      marker.openPopup();
+      updateInspectorUI(pointObj);
+      renderHistoryList();
 
-      // accessibility: menu focus order
-      playBtn.focus();
-    })();
+      // Fetch elevation asynchronously
+      const elevResult = await fetchElevation(lat, wrappedLng);
+      pointObj.loading = false;
+      pointObj.elevation = elevResult;
+
+      // Update popup and UI if still exists
+      if (pointObj.marker) {
+        pointObj.marker.setPopupContent(buildPopupHTML(pointObj));
+      }
+      if (activePointId === pointId) {
+        updateInspectorUI(pointObj);
+      }
+      renderHistoryList();
+    }
+
+    function selectPoint(pointId, panTo = true) {
+      const point = droppedPoints.find((p) => p.id === pointId);
+      if (!point) return;
+
+      activePointId = pointId;
+      refreshAllMarkers();
+      updateInspectorUI(point);
+      renderHistoryList();
+
+      if (panTo) {
+        map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.75 });
+      }
+      if (point.marker) {
+        point.marker.openPopup();
+      }
+    }
+
+    function refreshAllMarkers() {
+      droppedPoints.forEach((p) => {
+        if (p.marker) {
+          p.marker.setIcon(createCustomMarkerIcon(p.number, p.id === activePointId));
+        }
+      });
+    }
+
+    function updateInspectorUI(point) {
+      const emptyState = document.getElementById('empty-state');
+      const details = document.getElementById('point-details');
+      const loadingOverlay = document.getElementById('elev-loading');
+      const sourceBadge = document.getElementById('source-badge');
+
+      if (!point) {
+        emptyState.classList.remove('hidden');
+        details.classList.add('hidden');
+        sourceBadge.textContent = 'Ready';
+        sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      details.classList.remove('hidden');
+
+      document.getElementById('coord-lat-dd').textContent = `${point.lat.toFixed(6)}°`;
+      document.getElementById('coord-lng-dd').textContent = `${point.lng.toFixed(6)}°`;
+      document.getElementById('coord-lat-dms').textContent = point.latDMS;
+      document.getElementById('coord-lng-dms').textContent = point.lngDMS;
+
+      if (point.loading) {
+        loadingOverlay.classList.remove('hidden');
+        sourceBadge.textContent = 'Querying...';
+        sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200';
+      } else {
+        loadingOverlay.classList.add('hidden');
+        if (point.elevation) {
+          document.getElementById('elev-primary').innerHTML = `${point.elevation.feet.toFixed(2)} <span class="text-xs font-sans font-normal text-slate-300">ft</span>`;
+          document.getElementById('elev-secondary').textContent = `${point.elevation.meters.toFixed(2)} m`;
+          sourceBadge.textContent = point.elevation.source;
+          sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+        } else {
+          document.getElementById('elev-primary').innerHTML = `N/A <span class="text-xs font-sans font-normal text-slate-400">ft</span>`;
+          document.getElementById('elev-secondary').textContent = `No DEM data returned`;
+          sourceBadge.textContent = 'No Data';
+          sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+        }
+      }
+    }
+
+    function renderHistoryList() {
+      const listEl = document.getElementById('history-list');
+      const countEl = document.getElementById('history-count');
+      const clearBtn = document.getElementById('clear-history-btn');
+      const exportBtn = document.getElementById('export-csv-btn');
+
+      countEl.textContent = droppedPoints.length;
+
+      if (droppedPoints.length === 0) {
+        clearBtn.classList.add('hidden');
+        exportBtn.classList.add('hidden');
+        listEl.innerHTML = `<p id="history-empty" class="text-[11px] text-slate-400 italic py-2 text-center">No points dropped yet.</p>`;
+        return;
+      }
+
+      clearBtn.classList.remove('hidden');
+      exportBtn.classList.remove('hidden');
+
+      // Render newest first
+      const reversed = [...droppedPoints].reverse();
+      listEl.innerHTML = reversed
+        .map((p) => {
+          const isSelected = p.id === activePointId;
+          const activeClasses = isSelected
+            ? 'bg-blue-50/90 border-blue-300 ring-1 ring-blue-200'
+            : 'bg-slate-50/80 hover:bg-slate-100 border-slate-200/80';
+
+          const elevBadge = p.loading
+            ? `<span class="text-[10px] text-blue-600 font-medium animate-pulse">Loading...</span>`
+            : p.elevation
+            ? `<span class="text-[11px] font-mono font-bold text-slate-800">${p.elevation.feet.toFixed(1)} ft</span>`
+            : `<span class="text-[10px] text-slate-400">N/A</span>`;
+
+          return `
+            <div
+              onclick="selectPoint(${p.id}, true)"
+              class="p-2 rounded-xl border ${activeClasses} cursor-pointer transition flex items-center justify-between gap-2"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-full ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-700 text-white'} font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                  ${p.number}
+                </span>
+                <div class="truncate">
+                  <div class="text-[11px] font-mono font-medium text-slate-800 truncate">
+                    ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}
+                  </div>
+                  <div class="text-[10px] text-slate-400 truncate">
+                    ${p.label ? p.label : p.timestamp}
+                  </div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                ${elevBadge}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // CLIPBOARD & TOAST UTILITIES
+    // =========================================================================
+    let toastTimeout = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function copyTextToClipboard(text, successMsg = 'Copied to clipboard!') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (err) {
+        console.error('Copy failed:', err);
+        showToast('Unable to copy text');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    // Map Click -> Drop Point
+    map.on('click', (e) => {
+      dropPointAt(e.latlng.lat, e.latlng.lng);
+    });
+
+    // Live Cursor Coordinate Display
+    map.on('mousemove', (e) => {
+      const lat = e.latlng.lat;
+      const lng = ((((e.latlng.lng + 180) % 360) + 360) % 360) - 180;
+      const latDir = lat >= 0 ? 'N' : 'S';
+      const lngDir = lng >= 0 ? 'E' : 'W';
+      document.getElementById('live-cursor-coords').textContent =
+        `${Math.abs(lat).toFixed(5)}° ${latDir}, ${Math.abs(lng).toFixed(5)}° ${lngDir}`;
+    });
+
+    // Preset Buttons
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lat = parseFloat(btn.dataset.lat);
+        const lng = parseFloat(btn.dataset.lng);
+        const name = btn.dataset.name;
+        map.flyTo([lat, lng], 15, { duration: 0.9 });
+        dropPointAt(lat, lng, name);
+      });
+    });
+
+    // Search / Fly-To Form (Supports "lat, lng" or Place Name via Nominatim)
+    document.getElementById('search-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = document.getElementById('search-input').value.trim();
+      if (!query) return;
+
+      // Check if input is a coordinate pair like "39.1582, -75.5244"
+      const coordMatch = query.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+      if (coordMatch) {
+        const lat = parseFloat(coordMatch[1]);
+        const lng = parseFloat(coordMatch[2]);
+        if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          map.flyTo([lat, lng], 15, { duration: 0.9 });
+          dropPointAt(lat, lng, 'Custom Coordinates');
+          return;
+        }
+      }
+
+      // Otherwise geocode place name using OpenStreetMap Nominatim (biased toward Delaware/US)
+      try {
+        showToast('Searching location...');
+        const searchQuery = query.toLowerCase().includes('delaware') || query.toLowerCase().includes(', de')
+          ? query
+          : `${query}, Delaware`;
+
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(searchQuery)}`;
+        const res = await fetch(url);
+        const results = await res.json();
+
+        if (results && results.length > 0) {
+          const place = results[0];
+          const lat = parseFloat(place.lat);
+          const lng = parseFloat(place.lon);
+          const shortName = place.display_name.split(',')[0];
+          map.flyTo([lat, lng], 15, { duration: 0.9 });
+          dropPointAt(lat, lng, shortName);
+        } else {
+          showToast('Location not found. Try "City, DE" or "lat, lng".');
+        }
+      } catch (err) {
+        console.error('Geocoding error:', err);
+        showToast('Search unavailable. Enter coordinates directly.');
+      }
+    });
+
+    // Copy Buttons
+    document.getElementById('copy-elev-btn').addEventListener('click', () => {
+      const p = droppedPoints.find((item) => item.id === activePointId);
+      if (!p || !p.elevation) return;
+      copyTextToClipboard(
+        `${p.elevation.feet.toFixed(2)} ft (${p.elevation.meters.toFixed(2)} m)`,
+        'Elevation copied!'
+      );
+    });
+
+    document.getElementById('copy-coords-btn').addEventListener('click', () => {
+      const p = droppedPoints.find((item) => item.id === activePointId);
+      if (!p) return;
+      copyTextToClipboard(`${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`, 'Coordinates copied!');
+    });
+
+    document.getElementById('copy-all-btn').addEventListener('click', () => {
+      const p = droppedPoints.find((item) => item.id === activePointId);
+      if (!p) return;
+      const elevStr = p.elevation
+        ? `${p.elevation.feet.toFixed(2)} ft (${p.elevation.meters.toFixed(2)} m) [${p.elevation.source}]`
+        : 'Unavailable';
+      const report = [
+        `Point #${p.number}${p.label ? ` (${p.label})` : ''}`,
+        `Latitude:  ${p.lat.toFixed(6)}° (${p.latDMS})`,
+        `Longitude: ${p.lng.toFixed(6)}° (${p.lngDMS})`,
+        `Elevation: ${elevStr}`
+      ].join('\n');
+      copyTextToClipboard(report, 'Full point report copied!');
+    });
+
+    // Clear History
+    document.getElementById('clear-history-btn').addEventListener('click', () => {
+      markersLayer.clearLayers();
+      droppedPoints = [];
+      activePointId = null;
+      updateInspectorUI(null);
+      renderHistoryList();
+      showToast('All points cleared');
+    });
+
+    // Export CSV
+    document.getElementById('export-csv-btn').addEventListener('click', () => {
+      if (droppedPoints.length === 0) return;
+      const headers = ['Point_Number', 'Label', 'Latitude_DD', 'Longitude_DD', 'Latitude_DMS', 'Longitude_DMS', 'Elevation_Feet', 'Elevation_Meters', 'DEM_Source'];
+      const rows = droppedPoints.map((p) => [
+        p.number,
+        `"${(p.label || '').replace(/"/g, '""')}"`,
+        p.lat.toFixed(6),
+        p.lng.toFixed(6),
+        `"${p.latDMS}"`,
+        `"${p.lngDMS}"`,
+        p.elevation ? p.elevation.feet.toFixed(2) : '',
+        p.elevation ? p.elevation.meters.toFixed(2) : '',
+        `"${p.elevation ? p.elevation.source : 'N/A'}"`
+      ]);
+
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `delaware_elevation_points_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('CSV exported!');
+    });
+
+    // Layers Popover Toggle
+    const layersToggleBtn = document.getElementById('layers-toggle-btn');
+    const layersPopover = document.getElementById('layers-popover');
+    layersToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      layersPopover.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!layersPopover.contains(e.target) && !layersToggleBtn.contains(e.target)) {
+        layersPopover.classList.add('hidden');
+      }
+    });
+
+    // Basemap Switching
+    document.querySelectorAll('input[name="basemap"]').forEach((radio) => {
+      radio.addEventListener('change', (e) => {
+        const selectedKey = e.target.value;
+        if (basemaps[selectedKey]) {
+          map.removeLayer(currentBasemap);
+          currentBasemap = basemaps[selectedKey];
+          currentBasemap.addTo(map);
+          currentBasemap.bringToBack();
+
+          // Update active label styling
+          document.querySelectorAll('#basemap-options label').forEach((lbl) => {
+            lbl.className = 'flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-medium text-slate-700';
+          });
+          e.target.closest('label').className =
+            'flex items-center gap-2.5 p-2 rounded-xl border border-blue-200 bg-blue-50/70 cursor-pointer text-xs font-medium text-slate-800';
+        }
+      });
+    });
+
+    // Toggle Delaware 2023 LiDAR DEM Overlay
+    const demCheckbox = document.getElementById('toggle-dem-overlay');
+    const demOpacityControl = document.getElementById('dem-opacity-control');
+    const demOpacitySlider = document.getElementById('dem-opacity-slider');
+    const demOpacityVal = document.getElementById('dem-opacity-val');
+
+    demCheckbox.addEventListener('change', (e) => {
+      if (!demOverlayLayer) {
+        showToast('DEM overlay layer unavailable in this browser');
+        e.target.checked = false;
+        return;
+      }
+      if (e.target.checked) {
+        demOverlayLayer.addTo(map);
+        demOpacityControl.classList.remove('hidden');
+        showToast('DE 2023 LiDAR DEM Overlay enabled');
+      } else {
+        map.removeLayer(demOverlayLayer);
+        demOpacityControl.classList.add('hidden');
+      }
+    });
+
+    demOpacitySlider.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      demOpacityVal.textContent = `${val}%`;
+      if (demOverlayLayer) {
+        demOverlayLayer.setOpacity(val / 100);
+      }
+    });
+
+    // Collapse/Expand Left Panel (useful on small mobile screens)
+    let isPanelCollapsed = false;
+    document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+      isPanelCollapsed = !isPanelCollapsed;
+      const headerControls = document.getElementById('collapsible-header-controls');
+      const inspectorCard = document.getElementById('inspector-card');
+      const historyCard = document.getElementById('history-card');
+      const icon = document.getElementById('toggle-panel-icon');
+
+      if (isPanelCollapsed) {
+        headerControls.classList.add('hidden');
+        inspectorCard.classList.add('hidden');
+        historyCard.classList.add('hidden');
+        icon.setAttribute('data-lucide', 'chevron-down');
+      } else {
+        headerControls.classList.remove('hidden');
+        inspectorCard.classList.remove('hidden');
+        historyCard.classList.remove('hidden');
+        icon.setAttribute('data-lucide', 'chevron-up');
+      }
+      lucide.createIcons();
+    });
+
+    // Locate User GPS
+    document.getElementById('locate-me-btn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('Geolocation not supported by your browser');
+        return;
+      }
+      showToast('Requesting GPS location...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          map.flyTo([latitude, longitude], 15, { duration: 1 });
+          dropPointAt(latitude, longitude, 'My GPS Location');
+        },
+        () => {
+          showToast('Unable to retrieve GPS location');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    });
   </script>
 </body>
 </html>
