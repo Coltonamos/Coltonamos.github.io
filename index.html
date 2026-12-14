@@ -136,8 +136,8 @@
             <i data-lucide="mountain-snow" class="w-5 h-5"></i>
           </div>
           <div>
-            <h1 class="text-sm font-bold text-slate-900 leading-tight">DE LiDAR Elevation Explorer</h1>
-            <p class="text-[11px] text-slate-500 font-medium">FirstMap 2023 DEM • Click map to sample</p>
+            <h1 class="text-sm font-bold text-slate-900 leading-tight">DE Elevation &amp; Parcel Explorer</h1>
+            <p class="text-[11px] text-slate-500 font-medium">2023 LiDAR DEM &amp; State Parcels • Click map</p>
           </div>
         </div>
         <button id="toggle-panel-btn" title="Collapse/Expand Panel" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
@@ -235,6 +235,27 @@
           </div>
         </div>
 
+        <!-- Tax Parcel PIN Readout Card -->
+        <div id="parcel-readout-box" class="bg-amber-50/80 border border-amber-200/90 rounded-xl p-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-700 shrink-0"></i>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Tax Parcel PIN</span>
+            </div>
+            <button id="copy-pin-btn" title="Copy Parcel PIN" class="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-semibold transition flex items-center gap-1">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+              <span>Copy PIN</span>
+            </button>
+          </div>
+          <div id="parcel-pin-value" class="text-sm font-mono font-bold text-slate-900 mt-1 break-all">
+            --
+          </div>
+          <div id="parcel-meta-summary" class="text-[11px] text-slate-600 mt-0.5 hidden">
+            --
+          </div>
+          <div id="parcel-status-note" class="text-[10px] text-amber-800/80 mt-1 hidden"></div>
+        </div>
+
         <!-- Action Buttons -->
         <div class="flex items-center gap-2 pt-0.5">
           <button id="copy-all-btn" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
@@ -324,6 +345,16 @@
           </div>
           <input type="range" id="dem-opacity-slider" min="10" max="100" value="55" class="w-full accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
         </div>
+
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mt-3 mb-2">Tax Parcel Boundaries</div>
+        <label class="flex items-start gap-2.5 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+          <input type="checkbox" id="toggle-parcel-overlay" class="mt-0.5 accent-amber-600 rounded" />
+          <div class="text-xs flex-1">
+            <div class="font-semibold text-slate-800">DE State Parcels Overlay</div>
+            <div class="text-[10px] text-slate-500">Shown at zoom &ge; 15 (FeatureServer/0)</div>
+            <div id="parcel-overlay-status" class="text-[10px] font-medium text-amber-700 mt-1 hidden"></div>
+          </div>
+        </label>
       </div>
     </div>
   </div>
@@ -355,6 +386,11 @@
     const DE_DEM_SERVICE_URL = 'https://imagery.firstmap.delaware.gov/imagery/rest/services/Elevation_SP/DE_Lidar_DEM_2023/ImageServer';
     const DE_DEM_IDENTIFY_URL = `${DE_DEM_SERVICE_URL}/identify`;
 
+    // Delaware State Parcels FeatureServer Endpoint
+    const DE_PARCELS_FEATURE_URL = 'https://enterprise.firstmap.delaware.gov/arcgis/rest/services/PlanningCadastre/DE_StateParcels/FeatureServer/0';
+    const DE_PARCELS_QUERY_URL = `${DE_PARCELS_FEATURE_URL}/query`;
+    const PARCEL_MIN_ZOOM = 15;
+
     // Approximate bounding box for Delaware to prioritize FirstMap DEM queries
     const DE_BOUNDS = {
       minLat: 38.44,
@@ -370,6 +406,11 @@
     let droppedPoints = [];
     let activePointId = null;
     let markersLayer = L.layerGroup();
+    let highlightedParcelLayer = L.layerGroup();
+    let parcelBoundaryLayer = L.layerGroup();
+    let parcelOverlayEnabled = false;
+    let parcelFetchController = null;
+    let parcelMoveDebounce = null;
     let demOverlayLayer = null;
 
     // =========================================================================
@@ -409,6 +450,7 @@
     L.control.scale({ position: 'bottomright', imperial: true, metric: true }).addTo(map);
 
     markersLayer.addTo(map);
+    highlightedParcelLayer.addTo(map);
 
     // Initialize Esri Leaflet ImageMapLayer for the Delaware 2023 LiDAR DEM
     if (L.esri && L.esri.imageMapLayer) {
@@ -439,6 +481,14 @@
         lng >= DE_BOUNDS.minLng &&
         lng <= DE_BOUNDS.maxLng
       );
+    }
+
+    function lngLatToWebMercator(lng, lat) {
+      const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+      const x = (lng * 20037508.34) / 180;
+      const rad = (clampedLat * Math.PI) / 180;
+      const y = (Math.log(Math.tan(Math.PI / 4 + rad / 2)) * 20037508.34) / Math.PI;
+      return { x, y };
     }
 
     // =========================================================================
@@ -541,6 +591,349 @@
     }
 
     // =========================================================================
+    // DELAWARE STATE PARCELS QUERY & BOUNDARY OVERLAY HELPERS (f=json)
+    // =========================================================================
+    function extractPinFromAttributes(attrs) {
+      if (!attrs || typeof attrs !== 'object') return null;
+
+      // Exact common field names first
+      const exactCandidates = ['PIN', 'Pin', 'pin', 'PARCEL_PIN', 'Parcel_PIN', 'PARCELID', 'PARCEL_ID', 'APN'];
+      for (const key of exactCandidates) {
+        if (attrs[key] !== undefined && attrs[key] !== null && String(attrs[key]).trim() !== '') {
+          return String(attrs[key]).trim();
+        }
+      }
+
+      // Match any key that equals "pin" case-insensitively
+      for (const [k, v] of Object.entries(attrs)) {
+        if (/^pin$/i.test(k.trim()) && v !== undefined && v !== null && String(v).trim() !== '') {
+          return String(v).trim();
+        }
+      }
+
+      // Fallback to any key containing "pin"
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k.toLowerCase().includes('pin') && v !== undefined && v !== null && String(v).trim() !== '') {
+          return String(v).trim();
+        }
+      }
+
+      return null;
+    }
+
+    function formatParcelMetadata(attrs) {
+      if (!attrs || typeof attrs !== 'object') return '';
+      const parts = [];
+      const county = attrs.COUNTY || attrs.County || attrs.county || attrs.JURISDICTION;
+      const address = attrs.SITE_ADDR || attrs.ADDRESS || attrs.Address || attrs.PROP_ADDR || attrs.ST_ADDR || attrs.LOCATION;
+      const owner = attrs.OWNER_NAME || attrs.OWNER || attrs.Owner || attrs.OWNER1 || attrs.TAXPAYER;
+
+      if (address) parts.push(String(address).trim());
+      if (county) parts.push(`${String(county).trim()} County`);
+      if (owner) parts.push(`Owner: ${String(owner).trim()}`);
+      return parts.slice(0, 3).join(' • ');
+    }
+
+    function arcgisPolygonToLeafletPolygons(geometry) {
+      if (!geometry || !Array.isArray(geometry.rings) || geometry.rings.length === 0) {
+        return [];
+      }
+      // Each ring in ArcGIS is an array of [lng, lat] (or [x, y]) pairs
+      return geometry.rings
+        .filter((ring) => Array.isArray(ring) && ring.length >= 3)
+        .map((ring) =>
+          ring
+            .filter((pt) => Array.isArray(pt) && pt.length >= 2)
+            .map(([x, y]) => [y, x])
+        )
+        .filter((latLngRing) => latLngRing.length >= 3);
+    }
+
+    async function queryParcelServiceJSON(paramsObj, timeoutMs = 6500) {
+      const params = new URLSearchParams({
+        f: 'json',
+        ...paramsObj
+      });
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetch(`${DE_PARCELS_QUERY_URL}?${params.toString()}`, {
+          signal: controller.signal
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        if (data && data.error) {
+          throw new Error(data.error.message || 'ArcGIS query error');
+        }
+        return data;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    async function fetchParcelAtPoint(lat, lng) {
+      let lastError = null;
+
+      // 1. Primary query: WGS84 point geometry with f=json
+      try {
+        const data4326 = await queryParcelServiceJSON({
+          geometry: JSON.stringify({
+            x: lng,
+            y: lat,
+            spatialReference: { wkid: 4326 }
+          }),
+          geometryType: 'esriGeometryPoint',
+          inSR: '4326',
+          spatialRel: 'esriSpatialRelIntersects',
+          outFields: '*',
+          returnGeometry: 'true',
+          outSR: '4326'
+        });
+
+        if (data4326 && Array.isArray(data4326.features) && data4326.features.length > 0) {
+          const feat = data4326.features[0];
+          const attrs = feat.attributes || {};
+          const pin = extractPinFromAttributes(attrs);
+          return {
+            pin: pin || 'N/A (PIN blank)',
+            hasPin: Boolean(pin),
+            attributes: attrs,
+            geometry: feat.geometry || null,
+            metadata: formatParcelMetadata(attrs),
+            statusNote: pin ? 'Matched parcel at point' : 'Parcel found, PIN field empty',
+            error: null
+          };
+        }
+      } catch (err) {
+        lastError = err;
+        console.warn('Parcel 4326 point query failed, trying 3857 fallback:', err);
+      }
+
+      // 2. Fallback query: Web Mercator (3857) coordinates with f=json
+      try {
+        const wm = lngLatToWebMercator(lng, lat);
+        const data3857 = await queryParcelServiceJSON({
+          geometry: JSON.stringify({
+            x: wm.x,
+            y: wm.y,
+            spatialReference: { wkid: 3857 }
+          }),
+          geometryType: 'esriGeometryPoint',
+          inSR: '3857',
+          spatialRel: 'esriSpatialRelIntersects',
+          outFields: '*',
+          returnGeometry: 'true',
+          outSR: '4326'
+        });
+
+        if (data3857 && Array.isArray(data3857.features) && data3857.features.length > 0) {
+          const feat = data3857.features[0];
+          const attrs = feat.attributes || {};
+          const pin = extractPinFromAttributes(attrs);
+          return {
+            pin: pin || 'N/A (PIN blank)',
+            hasPin: Boolean(pin),
+            attributes: attrs,
+            geometry: feat.geometry || null,
+            metadata: formatParcelMetadata(attrs),
+            statusNote: pin ? 'Matched parcel (3857)' : 'Parcel found, PIN field empty',
+            error: null
+          };
+        }
+      } catch (err) {
+        lastError = err;
+        console.warn('Parcel 3857 point query failed, trying small tolerance envelope:', err);
+      }
+
+      // 3. Near-point envelope fallback (~10m box) in case user clicked right on a parcel boundary/line
+      try {
+        const deltaLat = 0.00009;
+        const deltaLng = 0.00011;
+        const nearData = await queryParcelServiceJSON({
+          geometry: JSON.stringify({
+            xmin: lng - deltaLng,
+            ymin: lat - deltaLat,
+            xmax: lng + deltaLng,
+            ymax: lat + deltaLat,
+            spatialReference: { wkid: 4326 }
+          }),
+          geometryType: 'esriGeometryEnvelope',
+          inSR: '4326',
+          spatialRel: 'esriSpatialRelIntersects',
+          outFields: '*',
+          returnGeometry: 'true',
+          outSR: '4326',
+          resultRecordCount: '1'
+        });
+
+        if (nearData && Array.isArray(nearData.features) && nearData.features.length > 0) {
+          const feat = nearData.features[0];
+          const attrs = feat.attributes || {};
+          const pin = extractPinFromAttributes(attrs);
+          return {
+            pin: pin || 'N/A (PIN blank)',
+            hasPin: Boolean(pin),
+            attributes: attrs,
+            geometry: feat.geometry || null,
+            metadata: formatParcelMetadata(attrs),
+            statusNote: 'Matched nearby parcel (~10m tolerance)',
+            error: null
+          };
+        }
+      } catch (err) {
+        lastError = err;
+      }
+
+      if (lastError) {
+        return {
+          pin: null,
+          hasPin: false,
+          attributes: null,
+          geometry: null,
+          metadata: '',
+          statusNote: `Service error: ${lastError.message || 'Check connection/CORS'}`,
+          error: lastError.message || 'Query error'
+        };
+      }
+
+      return {
+        pin: null,
+        hasPin: false,
+        attributes: null,
+        geometry: null,
+        metadata: '',
+        statusNote: 'No tax parcel intersects this point (e.g., road, water, or outside DE)',
+        error: null
+      };
+    }
+
+    function renderHighlightedParcel(geometry) {
+      highlightedParcelLayer.clearLayers();
+      const latLngRings = arcgisPolygonToLeafletPolygons(geometry);
+      if (latLngRings.length === 0) return;
+
+      L.polygon(latLngRings, {
+        color: '#d97706',
+        weight: 3,
+        opacity: 1,
+        fillColor: '#fbbf24',
+        fillOpacity: 0.28,
+        dashArray: '5, 3'
+      }).addTo(highlightedParcelLayer);
+    }
+
+    function updateParcelOverlayStatus(message, isError = false) {
+      const statusEl = document.getElementById('parcel-overlay-status');
+      if (!statusEl) return;
+      if (!parcelOverlayEnabled) {
+        statusEl.classList.add('hidden');
+        return;
+      }
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = message;
+      statusEl.className = isError
+        ? 'text-[10px] font-medium text-rose-600 mt-1'
+        : 'text-[10px] font-medium text-amber-700 mt-1';
+    }
+
+    async function refreshParcelBoundariesForViewport() {
+      if (!parcelOverlayEnabled) return;
+
+      const currentZoom = map.getZoom();
+      if (currentZoom < PARCEL_MIN_ZOOM) {
+        parcelBoundaryLayer.clearLayers();
+        updateParcelOverlayStatus(`Zoom in to level ${PARCEL_MIN_ZOOM}+ (current: ${currentZoom}) to load parcels.`);
+        return;
+      }
+
+      const b = map.getBounds();
+      const envelope = {
+        xmin: b.getWest(),
+        ymin: b.getSouth(),
+        xmax: b.getEast(),
+        ymax: b.getNorth(),
+        spatialReference: { wkid: 4326 }
+      };
+
+      if (parcelFetchController) {
+        parcelFetchController.abort();
+      }
+      parcelFetchController = new AbortController();
+
+      updateParcelOverlayStatus('Loading parcel boundaries...');
+
+      try {
+        const params = new URLSearchParams({
+          f: 'json',
+          geometry: JSON.stringify(envelope),
+          geometryType: 'esriGeometryEnvelope',
+          inSR: '4326',
+          spatialRel: 'esriSpatialRelIntersects',
+          outFields: '*',
+          returnGeometry: 'true',
+          outSR: '4326',
+          resultRecordCount: '400'
+        });
+
+        const response = await fetch(`${DE_PARCELS_QUERY_URL}?${params.toString()}`, {
+          signal: parcelFetchController.signal
+        });
+
+        if (!response.ok) {
+          updateParcelOverlayStatus('Unable to load parcel boundaries.', true);
+          return;
+        }
+
+        const data = await response.json();
+        if (data && data.error) {
+          updateParcelOverlayStatus(data.error.message || 'Parcel boundary query error.', true);
+          return;
+        }
+
+        const features = Array.isArray(data.features) ? data.features : [];
+        parcelBoundaryLayer.clearLayers();
+
+        features.forEach((feat) => {
+          const latLngRings = arcgisPolygonToLeafletPolygons(feat.geometry);
+          if (latLngRings.length === 0) return;
+          const pin = extractPinFromAttributes(feat.attributes || {});
+          const poly = L.polygon(latLngRings, {
+            color: '#b45309',
+            weight: 1.5,
+            opacity: 0.85,
+            fillColor: '#f59e0b',
+            fillOpacity: 0.08
+          });
+          if (pin) {
+            poly.bindTooltip(`PIN: ${pin}`, { sticky: true, direction: 'top' });
+          }
+          poly.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            dropPointAt(e.latlng.lat, e.latlng.lng);
+          });
+          poly.addTo(parcelBoundaryLayer);
+        });
+
+        const capNote = features.length >= 400 ? ' (capped at 400)' : '';
+        updateParcelOverlayStatus(`Showing ${features.length} parcel${features.length === 1 ? '' : 's'}${capNote}.`);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.warn('Parcel boundary viewport query error:', err);
+        updateParcelOverlayStatus('Parcel boundary request failed or blocked.', true);
+      }
+    }
+
+    function scheduleParcelBoundariesRefresh() {
+      if (!parcelOverlayEnabled) return;
+      if (parcelMoveDebounce) clearTimeout(parcelMoveDebounce);
+      parcelMoveDebounce = setTimeout(refreshParcelBoundariesForViewport, 300);
+    }
+
+    // =========================================================================
     // MARKER & POPUP RENDERING
     // =========================================================================
     function createCustomMarkerIcon(indexNumber, isActive) {
@@ -574,12 +967,22 @@
         ? `<span class="font-bold text-slate-900">${point.elevation.feet.toFixed(2)} ft</span> <span class="text-slate-500">(${point.elevation.meters.toFixed(2)} m)</span>`
         : `<span class="text-rose-600 font-medium">Unavailable</span>`;
 
+      const pinText = point.loading
+        ? `<span class="text-amber-600 font-medium animate-pulse">Querying PIN...</span>`
+        : point.parcel && point.parcel.pin
+        ? `<span class="font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded">${point.parcel.pin}</span>`
+        : `<span class="text-slate-400 italic">${point.parcel && point.parcel.error ? 'Query error' : 'No parcel at point'}</span>`;
+
       return `
         <div class="font-sans text-slate-800">
           <div class="bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between">
             <span class="text-xs font-bold tracking-wide">Point #${point.number}${point.label ? ` • ${point.label}` : ''}</span>
           </div>
           <div class="p-3 space-y-1.5 text-xs">
+            <div class="flex justify-between items-center gap-4 pb-1.5 border-b border-slate-100">
+              <span class="text-slate-600 font-semibold">Parcel PIN:</span>
+              <span class="font-mono">${pinText}</span>
+            </div>
             <div class="flex justify-between gap-4">
               <span class="text-slate-500 font-medium">Elevation:</span>
               <span class="font-mono">${elevText}</span>
@@ -593,9 +996,14 @@
               <span class="font-mono font-semibold">${point.lng.toFixed(6)}°</span>
             </div>
             ${
+              point.parcel && point.parcel.metadata
+                ? `<div class="text-[10px] text-slate-500 pt-1 border-t border-slate-100 leading-snug">${point.parcel.metadata}</div>`
+                : ''
+            }
+            ${
               point.elevation
                 ? `<div class="pt-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 flex items-center justify-between">
-                     <span>Source: ${point.elevation.source}</span>
+                     <span>DEM: ${point.elevation.source}</span>
                    </div>`
                 : ''
             }
@@ -622,6 +1030,7 @@
         latDMS: toDMS(lat, true),
         lngDMS: toDMS(wrappedLng, false),
         elevation: null,
+        parcel: null,
         loading: true,
         marker: null,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -629,6 +1038,7 @@
 
       droppedPoints.push(pointObj);
       activePointId = pointId;
+      highlightedParcelLayer.clearLayers();
 
       // Create marker & bind popup
       const marker = L.marker([lat, wrappedLng], {
@@ -646,16 +1056,22 @@
       updateInspectorUI(pointObj);
       renderHistoryList();
 
-      // Fetch elevation asynchronously
-      const elevResult = await fetchElevation(lat, wrappedLng);
+      // Query DEM elevation and Delaware Tax Parcel PIN concurrently
+      const [elevResult, parcelResult] = await Promise.all([
+        fetchElevation(lat, wrappedLng),
+        fetchParcelAtPoint(lat, wrappedLng)
+      ]);
+
       pointObj.loading = false;
       pointObj.elevation = elevResult;
+      pointObj.parcel = parcelResult;
 
-      // Update popup and UI if still exists
+      // Update popup, highlighted parcel polygon, and UI
       if (pointObj.marker) {
         pointObj.marker.setPopupContent(buildPopupHTML(pointObj));
       }
       if (activePointId === pointId) {
+        renderHighlightedParcel(parcelResult ? parcelResult.geometry : null);
         updateInspectorUI(pointObj);
       }
       renderHistoryList();
@@ -667,6 +1083,7 @@
 
       activePointId = pointId;
       refreshAllMarkers();
+      renderHighlightedParcel(point.parcel ? point.parcel.geometry : null);
       updateInspectorUI(point);
       renderHistoryList();
 
@@ -691,6 +1108,9 @@
       const details = document.getElementById('point-details');
       const loadingOverlay = document.getElementById('elev-loading');
       const sourceBadge = document.getElementById('source-badge');
+      const pinValueEl = document.getElementById('parcel-pin-value');
+      const parcelMetaEl = document.getElementById('parcel-meta-summary');
+      const parcelStatusEl = document.getElementById('parcel-status-note');
 
       if (!point) {
         emptyState.classList.remove('hidden');
@@ -712,8 +1132,45 @@
         loadingOverlay.classList.remove('hidden');
         sourceBadge.textContent = 'Querying...';
         sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200';
+        pinValueEl.textContent = 'Querying PIN...';
+        pinValueEl.className = 'text-xs font-mono font-semibold text-amber-700 mt-1 animate-pulse';
+        parcelMetaEl.classList.add('hidden');
+        parcelStatusEl.classList.add('hidden');
       } else {
         loadingOverlay.classList.add('hidden');
+
+        // Update Tax Parcel PIN readout
+        if (point.parcel && point.parcel.pin) {
+          pinValueEl.textContent = point.parcel.pin;
+          pinValueEl.className = 'text-sm font-mono font-bold text-slate-900 mt-1 break-all';
+          if (point.parcel.metadata) {
+            parcelMetaEl.textContent = point.parcel.metadata;
+            parcelMetaEl.classList.remove('hidden');
+          } else {
+            parcelMetaEl.classList.add('hidden');
+          }
+          if (point.parcel.statusNote) {
+            parcelStatusEl.textContent = point.parcel.statusNote;
+            parcelStatusEl.className = 'text-[10px] text-amber-800/80 mt-1';
+            parcelStatusEl.classList.remove('hidden');
+          } else {
+            parcelStatusEl.classList.add('hidden');
+          }
+        } else {
+          pinValueEl.textContent = point.parcel && point.parcel.error ? 'Parcel Service Error' : 'No PIN at point';
+          pinValueEl.className = 'text-xs font-mono font-semibold text-slate-600 mt-1';
+          parcelMetaEl.classList.add('hidden');
+          if (point.parcel && point.parcel.statusNote) {
+            parcelStatusEl.textContent = point.parcel.statusNote;
+            parcelStatusEl.className = point.parcel.error
+              ? 'text-[10px] text-rose-600 mt-1'
+              : 'text-[10px] text-slate-500 mt-1';
+            parcelStatusEl.classList.remove('hidden');
+          } else {
+            parcelStatusEl.classList.add('hidden');
+          }
+        }
+
         if (point.elevation) {
           document.getElementById('elev-primary').innerHTML = `${point.elevation.feet.toFixed(2)} <span class="text-xs font-sans font-normal text-slate-300">ft</span>`;
           document.getElementById('elev-secondary').textContent = `${point.elevation.meters.toFixed(2)} m`;
@@ -761,6 +1218,12 @@
             ? `<span class="text-[11px] font-mono font-bold text-slate-800">${p.elevation.feet.toFixed(1)} ft</span>`
             : `<span class="text-[10px] text-slate-400">N/A</span>`;
 
+          const pinBadge = p.loading
+            ? `<span class="text-[10px] text-amber-600 animate-pulse">PIN...</span>`
+            : p.parcel && p.parcel.pin
+            ? `<span class="text-[10px] font-mono font-semibold text-amber-800 bg-amber-100/90 px-1.5 py-0.2 rounded">PIN: ${p.parcel.pin}</span>`
+            : `<span class="text-[10px] text-slate-400">No PIN</span>`;
+
           return `
             <div
               onclick="selectPoint(${p.id}, true)"
@@ -774,8 +1237,9 @@
                   <div class="text-[11px] font-mono font-medium text-slate-800 truncate">
                     ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}
                   </div>
-                  <div class="text-[10px] text-slate-400 truncate">
-                    ${p.label ? p.label : p.timestamp}
+                  <div class="flex items-center gap-1.5 mt-0.5 truncate">
+                    ${pinBadge}
+                    <span class="text-[10px] text-slate-400 truncate">${p.label ? p.label : p.timestamp}</span>
                   </div>
                 </div>
               </div>
@@ -913,14 +1377,25 @@
       copyTextToClipboard(`${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`, 'Coordinates copied!');
     });
 
+    document.getElementById('copy-pin-btn').addEventListener('click', () => {
+      const p = droppedPoints.find((item) => item.id === activePointId);
+      if (!p || !p.parcel || !p.parcel.pin || !p.parcel.hasPin) {
+        showToast('No PIN available for this point');
+        return;
+      }
+      copyTextToClipboard(p.parcel.pin, `Parcel PIN (${p.parcel.pin}) copied!`);
+    });
+
     document.getElementById('copy-all-btn').addEventListener('click', () => {
       const p = droppedPoints.find((item) => item.id === activePointId);
       if (!p) return;
       const elevStr = p.elevation
         ? `${p.elevation.feet.toFixed(2)} ft (${p.elevation.meters.toFixed(2)} m) [${p.elevation.source}]`
         : 'Unavailable';
+      const pinStr = p.parcel && p.parcel.pin ? p.parcel.pin : 'None / Unavailable';
       const report = [
         `Point #${p.number}${p.label ? ` (${p.label})` : ''}`,
+        `Parcel PIN: ${pinStr}`,
         `Latitude:  ${p.lat.toFixed(6)}° (${p.latDMS})`,
         `Longitude: ${p.lng.toFixed(6)}° (${p.lngDMS})`,
         `Elevation: ${elevStr}`
@@ -931,6 +1406,7 @@
     // Clear History
     document.getElementById('clear-history-btn').addEventListener('click', () => {
       markersLayer.clearLayers();
+      highlightedParcelLayer.clearLayers();
       droppedPoints = [];
       activePointId = null;
       updateInspectorUI(null);
@@ -941,10 +1417,12 @@
     // Export CSV
     document.getElementById('export-csv-btn').addEventListener('click', () => {
       if (droppedPoints.length === 0) return;
-      const headers = ['Point_Number', 'Label', 'Latitude_DD', 'Longitude_DD', 'Latitude_DMS', 'Longitude_DMS', 'Elevation_Feet', 'Elevation_Meters', 'DEM_Source'];
+      const headers = ['Point_Number', 'Label', 'Parcel_PIN', 'Parcel_Details', 'Latitude_DD', 'Longitude_DD', 'Latitude_DMS', 'Longitude_DMS', 'Elevation_Feet', 'Elevation_Meters', 'DEM_Source'];
       const rows = droppedPoints.map((p) => [
         p.number,
         `"${(p.label || '').replace(/"/g, '""')}"`,
+        `"${(p.parcel && p.parcel.pin ? p.parcel.pin : '').replace(/"/g, '""')}"`,
+        `"${(p.parcel && p.parcel.metadata ? p.parcel.metadata : '').replace(/"/g, '""')}"`,
         p.lat.toFixed(6),
         p.lng.toFixed(6),
         `"${p.latDMS}"`,
@@ -958,7 +1436,7 @@
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `delaware_elevation_points_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `delaware_elevation_parcel_points_${new Date().toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1026,6 +1504,28 @@
       demOpacityVal.textContent = `${val}%`;
       if (demOverlayLayer) {
         demOverlayLayer.setOpacity(val / 100);
+      }
+    });
+
+    // Toggle DE State Parcels Vector Boundary Overlay
+    const parcelCheckbox = document.getElementById('toggle-parcel-overlay');
+    parcelCheckbox.addEventListener('change', (e) => {
+      parcelOverlayEnabled = e.target.checked;
+      if (parcelOverlayEnabled) {
+        parcelBoundaryLayer.addTo(map);
+        refreshParcelBoundariesForViewport();
+        showToast('DE State Parcels overlay enabled');
+      } else {
+        if (parcelFetchController) parcelFetchController.abort();
+        map.removeLayer(parcelBoundaryLayer);
+        parcelBoundaryLayer.clearLayers();
+        updateParcelOverlayStatus('');
+      }
+    });
+
+    map.on('moveend zoomend', () => {
+      if (parcelOverlayEnabled) {
+        scheduleParcelBoundariesRefresh();
       }
     });
 
