@@ -1832,6 +1832,102 @@
       saveActivePointNote('', pointId);
     }
 
+    function escapeCsvCell(value) {
+      if (value === undefined || value === null) return '';
+      const str = String(value);
+      if (/[",\n\r]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    }
+
+    function exportPointsToCSV() {
+      if (!Array.isArray(droppedPoints) || droppedPoints.length === 0) {
+        showToast('No points to export');
+        return;
+      }
+
+      const headers = [
+        'Point #',
+        'Label',
+        'Latitude (DD)',
+        'Longitude (DD)',
+        'Latitude (DMS)',
+        'Longitude (DMS)',
+        'Elevation (m)',
+        'Elevation (ft)',
+        'Vertical Datum',
+        'Elevation Source',
+        'Parcel PIN',
+        'Parcel Info',
+        'Note',
+        'Timestamp'
+      ];
+
+      const rows = droppedPoints.map((pt) => {
+        const elevMeters = pt.elevation && pt.elevation.meters !== null && pt.elevation.meters !== undefined
+          ? pt.elevation.meters.toFixed(3)
+          : '';
+        const elevFeet = pt.elevation && pt.elevation.feet !== null && pt.elevation.feet !== undefined
+          ? pt.elevation.feet.toFixed(3)
+          : '';
+        const datum = pt.elevation && pt.elevation.verticalDatum
+          ? pt.elevation.verticalDatum
+          : PRIMARY_VERTICAL_DATUM;
+        const source = pt.elevation && pt.elevation.source
+          ? pt.elevation.source
+          : '';
+        const pin = pt.parcel && pt.parcel.pin
+          ? pt.parcel.pin
+          : '';
+        const parcelMeta = pt.parcel && pt.parcel.metadata
+          ? pt.parcel.metadata
+          : '';
+
+        return [
+          pt.number,
+          pt.label || '',
+          pt.lat.toFixed(6),
+          pt.lng.toFixed(6),
+          pt.latDMS || toDMS(pt.lat, true),
+          pt.lngDMS || toDMS(pt.lng, false),
+          elevMeters,
+          elevFeet,
+          datum,
+          source,
+          pin,
+          parcelMeta,
+          pt.note || '',
+          pt.timestamp || ''
+        ].map(escapeCsvCell).join(',');
+      });
+
+      const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `delaware-points-${stamp}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Exported ${droppedPoints.length} point${droppedPoints.length === 1 ? '' : 's'} to CSV`);
+    }
+
+    function clearAllHistoryPoints() {
+      markersLayer.clearLayers();
+      highlightedParcelLayer.clearLayers();
+      droppedPoints = [];
+      activePointId = null;
+      updateInspectorUI(null);
+      renderHistoryList();
+      showToast('All points cleared');
+    }
+
     let toastTimeout = null;
     function showToast(message) {
       const toast = document.getElementById('toast');
@@ -2069,6 +2165,101 @@
       e.stopPropagation();
       clearSelection();
     });
+
+    // Point Note Save & Clear in Inspector Sidebar
+    const saveNoteBtn = document.getElementById('save-note-btn');
+    const pointNoteInput = document.getElementById('point-note-input');
+    const clearNoteBtn = document.getElementById('clear-note-btn');
+
+    if (saveNoteBtn && pointNoteInput) {
+      saveNoteBtn.addEventListener('click', () => {
+        saveActivePointNote(pointNoteInput.value);
+      });
+      pointNoteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveActivePointNote(pointNoteInput.value);
+        }
+      });
+    }
+
+    if (clearNoteBtn) {
+      clearNoteBtn.addEventListener('click', () => {
+        saveActivePointNote('');
+      });
+    }
+
+    // Inspector Copy Buttons
+    const copyElevBtn = document.getElementById('copy-elev-btn');
+    if (copyElevBtn) {
+      copyElevBtn.addEventListener('click', () => {
+        const pt = droppedPoints.find((p) => p.id === activePointId);
+        if (!pt || !pt.elevation || pt.elevation.meters === null) {
+          showToast('No elevation to copy');
+          return;
+        }
+        const text = `${pt.elevation.meters.toFixed(2)} m (${pt.elevation.feet.toFixed(2)} ft) - ${pt.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM}`;
+        copyTextToClipboard(text, 'Elevation copied!');
+      });
+    }
+
+    const copyPinBtn = document.getElementById('copy-pin-btn');
+    if (copyPinBtn) {
+      copyPinBtn.addEventListener('click', () => {
+        const pt = droppedPoints.find((p) => p.id === activePointId);
+        if (!pt || !pt.parcel || !pt.parcel.pin) {
+          showToast('No PIN to copy');
+          return;
+        }
+        copyTextToClipboard(pt.parcel.pin, 'Parcel PIN copied!');
+      });
+    }
+
+    const copyCoordsBtn = document.getElementById('copy-coords-btn');
+    if (copyCoordsBtn) {
+      copyCoordsBtn.addEventListener('click', () => {
+        const pt = droppedPoints.find((p) => p.id === activePointId);
+        if (!pt) return;
+        copyTextToClipboard(`${pt.lat.toFixed(6)}, ${pt.lng.toFixed(6)}`, 'Coordinates copied!');
+      });
+    }
+
+    const copyAllBtn = document.getElementById('copy-all-btn');
+    if (copyAllBtn) {
+      copyAllBtn.addEventListener('click', () => {
+        const pt = droppedPoints.find((p) => p.id === activePointId);
+        if (!pt) return;
+        const elevStr = pt.elevation && pt.elevation.meters !== null
+          ? `${pt.elevation.meters.toFixed(2)} m (${pt.elevation.feet.toFixed(2)} ft) [${pt.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM}]`
+          : 'N/A';
+        const pinStr = pt.parcel && pt.parcel.pin ? pt.parcel.pin : 'N/A';
+        const lines = [
+          `Point #${pt.number}${pt.label ? ` (${pt.label})` : ''}`,
+          `Coordinates: ${pt.lat.toFixed(6)}, ${pt.lng.toFixed(6)} (${pt.latDMS}, ${pt.lngDMS})`,
+          `Elevation: ${elevStr}`,
+          `Parcel PIN: ${pinStr}`
+        ];
+        if (pt.note) lines.push(`Note: ${pt.note}`);
+        copyTextToClipboard(lines.join('\n'), 'Full point report copied!');
+      });
+    }
+
+    // Export CSV & Clear History Buttons inside Point History Popover
+    const exportCsvBtn = document.getElementById('export-csv-btn');
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        exportPointsToCSV();
+      });
+    }
+
+    const clearHistoryBtn = document.getElementById('clear-history-btn');
+    if (clearHistoryBtn) {
+      clearHistoryBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearAllHistoryPoints();
+      });
+    }
   </script>
 </body>
 </html>
