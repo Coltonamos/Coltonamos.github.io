@@ -126,10 +126,10 @@
   </div>
 
   <!-- Top Left Floating Control Panel -->
-  <div class="fixed top-3 left-3 right-3 sm:right-auto sm:w-96 z-[1000] flex flex-col gap-2.5 max-h-[calc(100vh-4.5rem)] pointer-events-none">
+  <div class="fixed top-3 left-3 right-3 sm:right-auto sm:w-96 z-[1000] flex flex-col gap-2.5 max-h-[calc(100vh-4.5rem)] sm:max-h-[calc(100vh-4rem)] overflow-y-auto pr-0.5 pointer-events-none">
 
     <!-- Header & Search Card -->
-    <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto">
+    <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto shrink-0">
       <div class="flex items-center justify-between gap-2 mb-2.5">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -137,7 +137,7 @@
           </div>
           <div>
             <h1 class="text-sm font-bold text-slate-900 leading-tight">DE Elevation &amp; Parcel Explorer</h1>
-            <p class="text-[11px] text-slate-500 font-medium">2023 LiDAR DEM &amp; State Parcels • Click map</p>
+            <p class="text-[11px] text-slate-500 font-medium">Elevation / DE 2023 LiDAR DEM &amp; State Parcels • Click map</p>
           </div>
         </div>
         <button id="toggle-panel-btn" title="Collapse/Expand Panel" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
@@ -175,7 +175,7 @@
     </div>
 
     <!-- Active Point Inspection Card -->
-    <div id="inspector-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto transition-all">
+    <div id="inspector-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto transition-all shrink-0">
       <div class="flex items-center justify-between mb-2.5">
         <div class="flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-blue-600"></span>
@@ -199,15 +199,21 @@
         <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-3 shadow-inner relative overflow-hidden">
           <div class="flex items-start justify-between">
             <div>
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ground Elevation</div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ground Elevation</span>
+                <span id="datum-badge" class="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                  NAVD88 (GEOID18)
+                </span>
+              </div>
               <div id="elev-primary" class="text-2xl font-bold font-mono tracking-tight text-white mt-0.5 flex items-baseline gap-1.5">
-                -- <span class="text-xs font-sans font-normal text-slate-300">ft</span>
+                -- <span class="text-xs font-sans font-normal text-slate-300">m</span>
               </div>
               <div id="elev-secondary" class="text-xs font-mono text-emerald-400 mt-0.5">
-                -- m
+                -- ft
               </div>
+              <div id="elev-raw-meta" class="text-[10px] font-mono text-slate-400 mt-1 hidden"></div>
             </div>
-            <button id="copy-elev-btn" title="Copy Elevation" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition">
+            <button id="copy-elev-btn" title="Copy Elevation & Datum" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
             </button>
           </div>
@@ -217,8 +223,25 @@
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
-            Querying DEM Raster...
+            Querying DEM &amp; Cross-Check Sources...
           </div>
+        </div>
+
+        <!-- Multi-Source Datum & Elevation Check Panel -->
+        <div id="multi-source-check-box" class="bg-slate-50/95 border border-slate-200/90 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="scale" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-700">Multi-Source Datum &amp; Elevation Check</span>
+            </div>
+            <span class="text-[9px] font-mono text-slate-400">EPSG:4326 • NAVD88 (GEOID18)</span>
+          </div>
+
+          <div id="source-comparison-list" class="space-y-1.5 text-[11px]">
+            <div class="text-[10px] text-slate-400 italic">Drop a point to compare DEM sources.</div>
+          </div>
+
+          <div id="source-comparison-note" class="text-[10px] text-slate-500 leading-snug pt-1 border-t border-slate-200/80 hidden"></div>
         </div>
 
         <!-- Coordinates Grid -->
@@ -267,11 +290,43 @@
             Lat, Lng
           </button>
         </div>
+
+        <!-- Point Note Display & Editor in Information Sidebar -->
+        <div id="point-note-box" class="bg-indigo-50/80 border border-indigo-200/90 rounded-xl p-2.5 space-y-2 transition">
+          <div class="flex items-center justify-between gap-2">
+            <label for="point-note-input" class="text-[10px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
+              <i data-lucide="sticky-note" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+              <span>Point Note</span>
+            </label>
+            <button id="clear-note-btn" type="button" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 transition">
+              Clear Note
+            </button>
+          </div>
+          <div id="sidebar-note-display" class="text-xs text-slate-700 bg-white/95 border border-indigo-100 rounded-lg px-2.5 py-2 break-words leading-relaxed">
+            <span class="text-[11px] italic text-slate-400">No note added yet.</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input
+              type="text"
+              id="point-note-input"
+              maxlength="240"
+              placeholder="Type a note for this point and press Enter..."
+              class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-indigo-200 focus:border-indigo-500 rounded-lg outline-none transition text-slate-800 placeholder:text-slate-400"
+            />
+            <button
+              id="save-note-btn"
+              type="button"
+              class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold rounded-lg transition shadow-sm shrink-0"
+            >
+              Save
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- Dropped Points History Card -->
-    <div id="history-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto flex flex-col max-h-56">
+    <div id="history-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3.5 pointer-events-auto flex flex-col min-h-[7rem] max-h-56 shrink-0">
       <div class="flex items-center justify-between mb-2">
         <div class="flex items-center gap-1.5">
           <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
@@ -296,13 +351,26 @@
 
   <!-- Top Right Floating Layer & Basemap Switcher -->
   <div class="fixed bottom-12 sm:bottom-auto sm:top-3 right-3 z-[1000] flex flex-col items-end gap-2">
-    <button
-      id="layers-toggle-btn"
-      class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
-    >
-      <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
-      <span>Map Layers</span>
-    </button>
+    <div class="flex items-center gap-2">
+      <button
+        id="locate-me-top-btn"
+        type="button"
+        title="Locate My Current Position"
+        class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-1.5 text-xs font-semibold transition"
+      >
+        <i data-lucide="locate-fixed" class="w-4 h-4 text-emerald-600"></i>
+        <span>Locate Me</span>
+      </button>
+
+      <button
+        id="layers-toggle-btn"
+        type="button"
+        class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
+      >
+        <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+        <span>Map Layers</span>
+      </button>
+    </div>
 
     <div id="layers-popover" class="hidden w-64 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/80 p-3.5 space-y-3">
       <div>
@@ -333,7 +401,7 @@
           <input type="checkbox" id="toggle-dem-overlay" class="mt-0.5 accent-blue-600 rounded" />
           <div class="text-xs">
             <div class="font-semibold text-slate-800">DE 2023 LiDAR DEM Overlay</div>
-            <div class="text-[10px] text-slate-500">FirstMap Elevation ImageServer</div>
+            <div class="text-[10px] text-slate-500">Elevation / DE 2023 LiDAR DEM ImageServer</div>
           </div>
         </label>
 
@@ -383,7 +451,7 @@
     const INITIAL_ZOOM = 11;
 
     // Delaware FirstMap 2023 LiDAR DEM ImageServer Endpoint
-    const DE_DEM_SERVICE_URL = 'https://imagery.firstmap.delaware.gov/imagery/rest/services/Elevation_SP/DE_Lidar_DEM_2023/ImageServer';
+    const DE_DEM_SERVICE_URL = 'https://imagery.firstmap.delaware.gov/imagery/rest/services/Elevation/DE_Lidar_DEM_2023/ImageServer';
     const DE_DEM_IDENTIFY_URL = `${DE_DEM_SERVICE_URL}/identify`;
 
     // Delaware State Parcels FeatureServer Endpoint
@@ -401,6 +469,8 @@
 
     const METERS_TO_FEET = 3.280839895;
     const FEET_TO_METERS = 0.3048;
+    const PRIMARY_VERTICAL_DATUM = 'NAVD88 (GEOID18)';
+    const PRIMARY_HORIZONTAL_CRS = 'NAD83(2011) / UTM 18N (EPSG:6347)';
 
     // Application State
     let droppedPoints = [];
@@ -457,7 +527,7 @@
       demOverlayLayer = L.esri.imageMapLayer({
         url: DE_DEM_SERVICE_URL,
         opacity: 0.55,
-        attribution: 'Delaware FirstMap 2023 LiDAR DEM'
+        attribution: 'Delaware FirstMap Elevation / DE 2023 LiDAR DEM'
       });
     }
 
@@ -494,100 +564,325 @@
     // =========================================================================
     // ELEVATION QUERY ENGINE (FirstMap DE ImageServer + USGS EPQS + Open-Elevation)
     // =========================================================================
-    async function fetchElevation(lat, lng) {
-      // 1. Primary: Delaware FirstMap 2023 LiDAR DEM ImageServer (/identify)
-      // Note: FirstMap DE_Lidar_DEM_2023 vertical datum is NAVD88 in US Survey Feet.
-      if (isInsideDelaware(lat, lng)) {
-        try {
-          const geometry = JSON.stringify({
-            x: lng,
-            y: lat,
-            spatialReference: { wkid: 4326 }
-          });
+    function parseImageServerUnitInfo(data) {
+      const candidates = [
+        data && data.unit,
+        data && data.units,
+        data && data.pixelUnits,
+        data && data.spatialReference && data.spatialReference.zUnit,
+        data && data.spatialReference && data.spatialReference.vcsWkid,
+        data && data.spatialReference && data.spatialReference.verticalWkid
+      ];
 
-          const params = new URLSearchParams({
-            f: 'json',
-            geometry: geometry,
-            geometryType: 'esriGeometryPoint',
-            returnGeometry: 'false',
-            returnCatalogItems: 'false'
-          });
+      const combined = candidates
+        .filter((v) => v !== undefined && v !== null)
+        .map((v) => String(v).toLowerCase())
+        .join(' ');
 
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000);
+      // Default for DE_Lidar_DEM_2023 (0.5m QL1 bare-earth DEM) is meters in NAVD88 (GEOID18),
+      // unless metadata explicitly indicates feet / US survey feet / 9003.
+      let unit = 'meters';
+      let label = 'm (NAVD88 GEOID18)';
 
-          const response = await fetch(`${DE_DEM_IDENTIFY_URL}?${params.toString()}`, {
-            signal: controller.signal
-          });
-          clearTimeout(timeoutId);
-
-          if (response.ok) {
-            const data = await response.json();
-            if (data && data.value !== undefined && data.value !== null && data.value !== 'NoData') {
-              const numericVal = parseFloat(data.value);
-              if (!isNaN(numericVal) && numericVal > -500 && numericVal < 20000) {
-                // Delaware FirstMap DEM pixel values are in Feet (NAVD88)
-                const feet = numericVal;
-                const meters = feet * FEET_TO_METERS;
-                return {
-                  feet,
-                  meters,
-                  source: 'DE FirstMap 2023 LiDAR'
-                };
-              }
-            }
-          }
-        } catch (err) {
-          console.warn('FirstMap DE DEM query unavailable or outside coverage, falling back:', err);
-        }
+      if (/\b(foot|feet|ft|us_foot|survey)\b/.test(combined) || /\b9003\b/.test(combined)) {
+        unit = 'feet';
+        label = 'ft (Service unit)';
+      } else if (/\b(meter|meters|metre|metres|m)\b/.test(combined) || /\b9001\b/.test(combined)) {
+        unit = 'meters';
+        label = 'm (NAVD88 GEOID18)';
       }
 
-      // 2. Secondary Fallback: USGS Elevation Point Query Service (EPQS - North America)
+      const rawUnitStr =
+        (data && (data.unit || data.units || data.pixelUnits)) ||
+        (data && data.spatialReference && data.spatialReference.zUnit) ||
+        'service default (m)';
+
+      return { unit, label, rawUnitStr: String(rawUnitStr) };
+    }
+
+    function normalizeElevationValue(rawNum, unitHint) {
+      if (unitHint === 'feet') {
+        return {
+          meters: rawNum * FEET_TO_METERS,
+          feet: rawNum
+        };
+      }
+      return {
+        meters: rawNum,
+        feet: rawNum * METERS_TO_FEET
+      };
+    }
+
+    async function queryDelawareLidarDem(lat, lng) {
+      if (!isInsideDelaware(lat, lng)) {
+        return {
+          available: false,
+          meters: null,
+          feet: null,
+          rawValueText: 'Outside DE bbox',
+          unitLabel: 'm',
+          verticalDatum: PRIMARY_VERTICAL_DATUM,
+          source: 'DE FirstMap 2023 LiDAR DEM',
+          reason: 'Coordinates fall outside Delaware DEM coverage bounds'
+        };
+      }
+
       try {
-        const usgsUrl = `https://epqs.nationalmap.gov/v1/json?x=${lng}&y=${lat}&wkid=4326&units=Feet&includeDate=false`;
+        const geometry = JSON.stringify({
+          x: lng,
+          y: lat,
+          spatialReference: { wkid: 4326 }
+        });
+
+        const params = new URLSearchParams({
+          f: 'json',
+          geometry: geometry,
+          geometryType: 'esriGeometryPoint',
+          returnGeometry: 'false',
+          returnCatalogItems: 'false'
+        });
+
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const timeoutId = setTimeout(() => controller.abort(), 5500);
+
+        const response = await fetch(`${DE_DEM_IDENTIFY_URL}?${params.toString()}`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        if (data && data.error) {
+          throw new Error(data.error.message || 'ImageServer identify error');
+        }
+
+        const rawVal = data ? data.value : null;
+        if (rawVal === undefined || rawVal === null || rawVal === '' || String(rawVal).toLowerCase() === 'nodata') {
+          return {
+            available: false,
+            meters: null,
+            feet: null,
+            rawValueText: String(rawVal ?? 'NoData'),
+            unitLabel: 'm',
+            verticalDatum: PRIMARY_VERTICAL_DATUM,
+            source: 'DE FirstMap 2023 LiDAR DEM',
+            reason: 'DEM returned NoData at this point'
+          };
+        }
+
+        const numericVal = parseFloat(rawVal);
+        if (isNaN(numericVal) || numericVal < -500 || numericVal > 10000) {
+          return {
+            available: false,
+            meters: null,
+            feet: null,
+            rawValueText: String(rawVal),
+            unitLabel: 'm',
+            verticalDatum: PRIMARY_VERTICAL_DATUM,
+            source: 'DE FirstMap 2023 LiDAR DEM',
+            reason: 'Out-of-range pixel value returned'
+          };
+        }
+
+        const unitInfo = parseImageServerUnitInfo(data);
+        const converted = normalizeElevationValue(numericVal, unitInfo.unit);
+
+        return {
+          available: true,
+          meters: converted.meters,
+          feet: converted.feet,
+          rawValueText: `${numericVal} ${unitInfo.unit === 'feet' ? 'ft' : 'm'}`,
+          unitLabel: unitInfo.label,
+          rawUnitMeta: unitInfo.rawUnitStr,
+          verticalDatum: PRIMARY_VERTICAL_DATUM,
+          source: 'DE FirstMap 2023 LiDAR DEM'
+        };
+      } catch (err) {
+        console.warn('FirstMap DE DEM identify query failed:', err);
+        return {
+          available: false,
+          meters: null,
+          feet: null,
+          rawValueText: 'Error',
+          unitLabel: 'm',
+          verticalDatum: PRIMARY_VERTICAL_DATUM,
+          source: 'DE FirstMap 2023 LiDAR DEM',
+          reason: err.name === 'AbortError' ? 'Request timed out' : (err.message || 'Service request failed')
+        };
+      }
+    }
+
+    async function queryUsgsEpqs(lat, lng) {
+      try {
+        const usgsUrl = `https://epqs.nationalmap.gov/v1/json?x=${lng}&y=${lat}&wkid=4326&units=Meters&includeDate=false`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5500);
 
         const response = await fetch(usgsUrl, { signal: controller.signal });
         clearTimeout(timeoutId);
 
-        if (response.ok) {
-          const data = await response.json();
-          const val = parseFloat(data.value);
-          if (!isNaN(val) && val > -1000 && val < 30000) {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        const rawVal = data ? data.value : null;
+        const meters = parseFloat(rawVal);
+
+        if (isNaN(meters) || meters < -500 || meters > 10000) {
+          return {
+            available: false,
+            meters: null,
+            feet: null,
+            rawValueText: String(rawVal ?? 'N/A'),
+            verticalDatum: 'NAVD88 (USGS 3DEP)',
+            source: 'USGS 3DEP EPQS',
+            reason: 'No valid USGS 3DEP value returned'
+          };
+        }
+
+        return {
+          available: true,
+          meters,
+          feet: meters * METERS_TO_FEET,
+          rawValueText: `${meters.toFixed(3)} m`,
+          verticalDatum: 'NAVD88 (USGS 3DEP)',
+          source: 'USGS 3DEP EPQS'
+        };
+      } catch (err) {
+        console.warn('USGS 3DEP EPQS query failed:', err);
+        return {
+          available: false,
+          meters: null,
+          feet: null,
+          rawValueText: 'Error',
+          verticalDatum: 'NAVD88 (USGS 3DEP)',
+          source: 'USGS 3DEP EPQS',
+          reason: err.name === 'AbortError' ? 'Request timed out' : (err.message || 'EPQS request failed')
+        };
+      }
+    }
+
+    async function queryOpenElevationFallback(lat, lng) {
+      try {
+        const openElevUrl = `https://api.open-elevation.com/api/v1/lookup?locations=${lat},${lng}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5500);
+
+        const response = await fetch(openElevUrl, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        if (data && Array.isArray(data.results) && data.results.length > 0) {
+          const meters = parseFloat(data.results[0].elevation);
+          if (!isNaN(meters) && meters > -500 && meters < 10000) {
             return {
-              feet: val,
-              meters: val * FEET_TO_METERS,
-              source: 'USGS 3DEP EPQS'
+              available: true,
+              meters,
+              feet: meters * METERS_TO_FEET,
+              rawValueText: `${meters.toFixed(2)} m`,
+              verticalDatum: 'Approx. MSL / EGM96 (Fallback)',
+              source: 'Open-Elevation DEM (Fallback)'
             };
           }
         }
       } catch (err) {
-        console.warn('USGS EPQS fallback failed, trying Open-Elevation:', err);
+        console.warn('Open-Elevation fallback failed:', err);
       }
 
-      // 3. Tertiary Global Fallback: Open-Elevation API
-      try {
-        const openElevUrl = `https://api.open-elevation.com/api/v1/lookup?locations=${lat},${lng}`;
-        const response = await fetch(openElevUrl);
-        if (response.ok) {
-          const data = await response.json();
-          if (data && data.results && data.results.length > 0) {
-            const meters = parseFloat(data.results[0].elevation);
-            if (!isNaN(meters)) {
-              return {
-                feet: meters * METERS_TO_FEET,
-                meters: meters,
-                source: 'Open-Elevation DEM'
-              };
-            }
-          }
+      return {
+        available: false,
+        meters: null,
+        feet: null,
+        rawValueText: 'Unavailable',
+        verticalDatum: 'Approx. MSL / EGM96 (Fallback)',
+        source: 'Open-Elevation DEM (Fallback)',
+        reason: 'Fallback service unavailable'
+      };
+    }
+
+    async function fetchElevation(lat, lng) {
+      // Query primary Delaware 2023 LiDAR DEM and USGS 3DEP EPQS at the exact same coordinates
+      const [deDem, usgsEpqs] = await Promise.all([
+        queryDelawareLidarDem(lat, lng),
+        queryUsgsEpqs(lat, lng)
+      ]);
+
+      let fallbackElev = null;
+      if (!deDem.available && !usgsEpqs.available) {
+        fallbackElev = await queryOpenElevationFallback(lat, lng);
+      }
+
+      const checks = [deDem, usgsEpqs];
+      if (fallbackElev) {
+        checks.push(fallbackElev);
+      }
+
+      // Compute delta in meters and feet relative to the primary DE 2023 LiDAR DEM reading (when available)
+      const enrichedChecks = checks.map((item) => {
+        if (!item.available || item.meters === null) {
+          return { ...item, deltaMeters: null, deltaFeet: null };
         }
-      } catch (err) {
-        console.error('All elevation services failed:', err);
+        if (deDem.available && deDem.meters !== null) {
+          if (item.source === deDem.source) {
+            return { ...item, deltaMeters: 0, deltaFeet: 0, isBaseline: true };
+          }
+          const deltaMeters = item.meters - deDem.meters;
+          return {
+            ...item,
+            deltaMeters,
+            deltaFeet: deltaMeters * METERS_TO_FEET,
+            isBaseline: false
+          };
+        }
+        return { ...item, deltaMeters: null, deltaFeet: null, isBaseline: false };
+      });
+
+      // Choose primary displayed reading: DE 2023 LiDAR DEM first, then USGS 3DEP EPQS, then Open-Elevation fallback
+      let selected = null;
+      let isFallback = false;
+
+      if (deDem.available && deDem.meters !== null) {
+        selected = deDem;
+        isFallback = false;
+      } else if (usgsEpqs.available && usgsEpqs.meters !== null) {
+        selected = usgsEpqs;
+        isFallback = true;
+      } else if (fallbackElev && fallbackElev.available && fallbackElev.meters !== null) {
+        selected = fallbackElev;
+        isFallback = true;
       }
 
-      return null;
+      if (!selected) {
+        return {
+          feet: null,
+          meters: null,
+          source: 'No Elevation Data',
+          verticalDatum: PRIMARY_VERTICAL_DATUM,
+          rawValueText: 'N/A',
+          isFallback: false,
+          checks: enrichedChecks
+        };
+      }
+
+      return {
+        feet: selected.feet,
+        meters: selected.meters,
+        source: selected.source,
+        verticalDatum: selected.verticalDatum,
+        rawValueText: selected.rawValueText,
+        rawUnitMeta: selected.rawUnitMeta || '',
+        isFallback,
+        fallbackReason: isFallback && !deDem.available ? deDem.reason : '',
+        checks: enrichedChecks
+      };
     }
 
     // =========================================================================
@@ -963,9 +1258,24 @@
     function buildPopupHTML(point) {
       const elevText = point.loading
         ? `<span class="text-blue-600 font-medium animate-pulse">Querying DEM...</span>`
-        : point.elevation
-        ? `<span class="font-bold text-slate-900">${point.elevation.feet.toFixed(2)} ft</span> <span class="text-slate-500">(${point.elevation.meters.toFixed(2)} m)</span>`
+        : point.elevation && point.elevation.meters !== null
+        ? `<span class="font-bold text-slate-900">${point.elevation.meters.toFixed(2)} m</span> <span class="text-slate-500">(${point.elevation.feet.toFixed(2)} ft)</span>`
         : `<span class="text-rose-600 font-medium">Unavailable</span>`;
+
+      const datumText = point.elevation && point.elevation.verticalDatum
+        ? point.elevation.verticalDatum
+        : PRIMARY_VERTICAL_DATUM;
+
+      const usgsCheck = point.elevation && Array.isArray(point.elevation.checks)
+        ? point.elevation.checks.find((c) => c.source === 'USGS 3DEP EPQS')
+        : null;
+
+      const usgsLine = usgsCheck && usgsCheck.available && usgsCheck.meters !== null
+        ? `<div class="flex justify-between gap-4 text-[11px] text-slate-600">
+             <span>USGS 3DEP EPQS:</span>
+             <span class="font-mono">${usgsCheck.meters.toFixed(2)} m (${usgsCheck.deltaMeters !== null ? `${usgsCheck.deltaMeters >= 0 ? '+' : ''}${usgsCheck.deltaMeters.toFixed(2)} m` : 'ref'})</span>
+           </div>`
+        : '';
 
       const pinText = point.loading
         ? `<span class="text-amber-600 font-medium animate-pulse">Querying PIN...</span>`
@@ -987,6 +1297,11 @@
               <span class="text-slate-500 font-medium">Elevation:</span>
               <span class="font-mono">${elevText}</span>
             </div>
+            <div class="flex justify-between gap-4 text-[11px]">
+              <span class="text-slate-500 font-medium">Vertical Datum:</span>
+              <span class="font-mono font-semibold text-emerald-700">${datumText}</span>
+            </div>
+            ${usgsLine}
             <div class="flex justify-between gap-4">
               <span class="text-slate-500 font-medium">Latitude:</span>
               <span class="font-mono font-semibold">${point.lat.toFixed(6)}°</span>
@@ -1000,10 +1315,44 @@
                 ? `<div class="text-[10px] text-slate-500 pt-1 border-t border-slate-100 leading-snug">${point.parcel.metadata}</div>`
                 : ''
             }
+            <div class="bg-indigo-50/90 border border-indigo-200/80 rounded-lg px-2.5 py-1.5 mt-1 break-words">
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <span class="text-[9px] font-bold uppercase tracking-wider text-indigo-700">Note</span>
+                ${
+                  point.note
+                    ? `<button type="button" onclick="clearPointNoteFromPopup(${point.id})" class="text-[9px] font-semibold text-rose-600 hover:text-rose-700">Clear</button>`
+                    : ''
+                }
+              </div>
+              <div class="text-[11px] text-indigo-950 leading-snug">
+                ${
+                  point.note
+                    ? escapeHtml(point.note)
+                    : `<span class="italic text-slate-400">No note yet</span>`
+                }
+              </div>
+            </div>
+            <form onsubmit="handlePopupNoteSubmit(event, ${point.id})" class="pt-1.5 mt-1 border-t border-slate-100 flex items-center gap-1.5">
+              <input
+                type="text"
+                id="popup-note-input-${point.id}"
+                maxlength="240"
+                value="${escapeHtml(point.note || '')}"
+                placeholder="${point.note ? 'Update note...' : 'Add a note to this point...'}"
+                class="flex-1 min-w-0 px-2 py-1 text-[11px] bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg outline-none text-slate-800 placeholder:text-slate-400"
+              />
+              <button
+                type="submit"
+                class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-semibold rounded-lg transition shrink-0"
+              >
+                ${point.note ? 'Update' : 'Add Note'}
+              </button>
+            </form>
             ${
-              point.elevation
-                ? `<div class="pt-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 flex items-center justify-between">
-                     <span>DEM: ${point.elevation.source}</span>
+              point.elevation && point.elevation.source
+                ? `<div class="pt-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 flex items-center justify-between gap-2">
+                     <span>Source: ${point.elevation.source}</span>
+                     ${point.elevation.isFallback ? `<span class="text-amber-600 font-semibold">Fallback</span>` : ''}
                    </div>`
                 : ''
             }
@@ -1015,113 +1364,258 @@
     // =========================================================================
     // POINT MANAGEMENT & UI SYNCHRONIZATION
     // =========================================================================
-    async function dropPointAt(lat, lng, label = '') {
-      // Normalize longitude to [-180, 180]
-      const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
-      const pointId = Date.now() + Math.random();
-      const pointNumber = droppedPoints.length + 1;
-
-      const pointObj = {
-        id: pointId,
-        number: pointNumber,
-        label,
-        lat,
-        lng: wrappedLng,
-        latDMS: toDMS(lat, true),
-        lngDMS: toDMS(wrappedLng, false),
-        elevation: null,
-        parcel: null,
-        loading: true,
-        marker: null,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      };
-
-      droppedPoints.push(pointObj);
-      activePointId = pointId;
-      highlightedParcelLayer.clearLayers();
-
-      // Create marker & bind popup
-      const marker = L.marker([lat, wrappedLng], {
-        icon: createCustomMarkerIcon(pointNumber, true)
-      }).addTo(markersLayer);
-
-      marker.bindPopup(buildPopupHTML(pointObj), { closeButton: true });
-      marker.on('click', () => {
-        selectPoint(pointId, false);
-      });
-
-      pointObj.marker = marker;
-      refreshAllMarkers();
-      marker.openPopup();
-      updateInspectorUI(pointObj);
-      renderHistoryList();
-
-      // Query DEM elevation and Delaware Tax Parcel PIN concurrently
-      const [elevResult, parcelResult] = await Promise.all([
-        fetchElevation(lat, wrappedLng),
-        fetchParcelAtPoint(lat, wrappedLng)
-      ]);
-
-      pointObj.loading = false;
-      pointObj.elevation = elevResult;
-      pointObj.parcel = parcelResult;
-
-      // Update popup, highlighted parcel polygon, and UI
-      if (pointObj.marker) {
-        pointObj.marker.setPopupContent(buildPopupHTML(pointObj));
-      }
-      if (activePointId === pointId) {
-        renderHighlightedParcel(parcelResult ? parcelResult.geometry : null);
-        updateInspectorUI(pointObj);
-      }
-      renderHistoryList();
-    }
-
-    function selectPoint(pointId, panTo = true) {
-      const point = droppedPoints.find((p) => p.id === pointId);
-      if (!point) return;
-
-      activePointId = pointId;
-      refreshAllMarkers();
-      renderHighlightedParcel(point.parcel ? point.parcel.geometry : null);
-      updateInspectorUI(point);
-      renderHistoryList();
-
-      if (panTo) {
-        map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 14), { duration: 0.75 });
-      }
-      if (point.marker) {
-        point.marker.openPopup();
-      }
-    }
-
-    function refreshAllMarkers() {
-      droppedPoints.forEach((p) => {
-        if (p.marker) {
-          p.marker.setIcon(createCustomMarkerIcon(p.number, p.id === activePointId));
+    function refreshAllMarkerIcons() {
+      droppedPoints.forEach((pt) => {
+        if (pt.marker) {
+          pt.marker.setIcon(createCustomMarkerIcon(pt.number, pt.id === activePointId));
         }
       });
     }
 
-    function updateInspectorUI(point) {
+    function selectPoint(pointId, panToPoint = false, focusNoteInput = false) {
+      const target = droppedPoints.find((p) => p.id === pointId);
+      if (!target) return;
+
+      activePointId = target.id;
+      refreshAllMarkerIcons();
+      updateInspectorUI(target, focusNoteInput);
+      renderHistoryList();
+
+      if (target.parcel && target.parcel.geometry) {
+        renderHighlightedParcel(target.parcel.geometry);
+      } else {
+        highlightedParcelLayer.clearLayers();
+      }
+
+      if (panToPoint && target.marker) {
+        map.panTo([target.lat, target.lng], { animate: true });
+        target.marker.openPopup();
+      }
+    }
+
+    async function dropPointAt(rawLat, rawLng, label = '') {
+      const lat = Number(rawLat);
+      const lng = ((((Number(rawLng) + 180) % 360) + 360) % 360) - 180;
+
+      if (Number.isNaN(lat) || Number.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        showToast('Invalid coordinates');
+        return;
+      }
+
+      const pointId = Date.now() + Math.floor(Math.random() * 1000);
+      const pointNumber = droppedPoints.length + 1;
+      const now = new Date();
+      const timestamp = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      const point = {
+        id: pointId,
+        number: pointNumber,
+        lat,
+        lng,
+        latDMS: toDMS(lat, true),
+        lngDMS: toDMS(lng, false),
+        label: label || '',
+        note: '',
+        timestamp,
+        loading: true,
+        elevation: null,
+        parcel: null,
+        marker: null
+      };
+
+      const marker = L.marker([lat, lng], {
+        icon: createCustomMarkerIcon(pointNumber, true)
+      }).addTo(markersLayer);
+
+      marker.bindPopup(buildPopupHTML(point));
+      marker.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        selectPoint(pointId, false);
+      });
+
+      point.marker = marker;
+      droppedPoints.push(point);
+      activePointId = pointId;
+      highlightedParcelLayer.clearLayers();
+
+      refreshAllMarkerIcons();
+      updateInspectorUI(point, true);
+      renderHistoryList();
+      marker.openPopup();
+
+      try {
+        const [elevationResult, parcelResult] = await Promise.all([
+          fetchElevation(lat, lng),
+          fetchParcelAtPoint(lat, lng)
+        ]);
+
+        point.elevation = elevationResult;
+        point.parcel = parcelResult;
+      } catch (err) {
+        console.error('Error querying point data:', err);
+        point.elevation = {
+          feet: null,
+          meters: null,
+          source: 'Query Error',
+          verticalDatum: PRIMARY_VERTICAL_DATUM,
+          rawValueText: 'Error',
+          isFallback: false,
+          checks: []
+        };
+        point.parcel = {
+          pin: null,
+          hasPin: false,
+          attributes: null,
+          geometry: null,
+          metadata: '',
+          statusNote: err.message || 'Unable to query parcel service',
+          error: err.message || 'Parcel query failed'
+        };
+      } finally {
+        point.loading = false;
+        if (point.marker) {
+          point.marker.setPopupContent(buildPopupHTML(point));
+        }
+
+        if (activePointId === pointId) {
+          updateInspectorUI(point);
+          if (point.parcel && point.parcel.geometry) {
+            renderHighlightedParcel(point.parcel.geometry);
+          } else {
+            highlightedParcelLayer.clearLayers();
+          }
+        }
+        renderHistoryList();
+      }
+    }
+
+    function renderMultiSourceComparison(elevationData) {
+      const listEl = document.getElementById('source-comparison-list');
+      const noteEl = document.getElementById('source-comparison-note');
+      if (!listEl || !noteEl) return;
+
+      if (!elevationData || !Array.isArray(elevationData.checks) || elevationData.checks.length === 0) {
+        listEl.innerHTML = `<div class="text-[10px] text-slate-400 italic">No comparison data available.</div>`;
+        noteEl.classList.add('hidden');
+        return;
+      }
+
+      listEl.innerHTML = elevationData.checks
+        .map((chk) => {
+          const isPrimaryDe = chk.source.includes('DE FirstMap');
+          const rowBorder = isPrimaryDe
+            ? 'bg-blue-50/70 border-blue-200/80'
+            : 'bg-white border-slate-200/80';
+
+          let valueHtml = `<span class="text-[10px] text-rose-600 font-medium">${chk.reason || 'Unavailable'}</span>`;
+          let deltaHtml = '';
+
+          if (chk.available && chk.meters !== null) {
+            valueHtml = `
+              <div class="font-mono font-bold text-slate-900 text-[11px]">
+                ${chk.meters.toFixed(2)} m <span class="font-normal text-slate-500">(${chk.feet.toFixed(2)} ft)</span>
+              </div>
+              <div class="text-[10px] font-mono text-slate-500">
+                Raw: ${chk.rawValueText} • ${chk.verticalDatum}
+              </div>
+            `;
+
+            if (chk.isBaseline) {
+              deltaHtml = `<span class="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">Primary Ref</span>`;
+            } else if (chk.deltaMeters !== null && chk.deltaFeet !== null) {
+              const sign = chk.deltaMeters >= 0 ? '+' : '';
+              const absDiff = Math.abs(chk.deltaMeters);
+              const badgeStyle =
+                absDiff <= 0.25
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : absDiff <= 1.0
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-orange-50 text-orange-800 border-orange-200';
+              deltaHtml = `<span class="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded border ${badgeStyle}" title="Difference vs. DE 2023 LiDAR DEM">&Delta; ${sign}${chk.deltaMeters.toFixed(2)} m (${sign}${chk.deltaFeet.toFixed(2)} ft)</span>`;
+            } else {
+              deltaHtml = `<span class="text-[9px] font-mono text-slate-400">No DE baseline</span>`;
+            }
+          }
+
+          return `
+            <div class="p-2 rounded-lg border ${rowBorder} flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10px] font-bold text-slate-800 truncate">${chk.source}</div>
+                ${valueHtml}
+              </div>
+              <div class="shrink-0 text-right">
+                ${deltaHtml}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const notes = [];
+      notes.push(`Primary DEM: 0.5m QL1 bare-earth (${PRIMARY_VERTICAL_DATUM}; horizontal ${PRIMARY_HORIZONTAL_CRS}).`);
+      if (elevationData.isFallback && elevationData.fallbackReason) {
+        notes.push(`Fallback active because DE DEM was not used (${elevationData.fallbackReason}).`);
+      }
+      notes.push(`Deltas (&Delta;) compare each source against DE 2023 LiDAR DEM at identical lat/lon.`);
+      noteEl.textContent = notes.join(' ');
+      noteEl.classList.remove('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function updateInspectorUI(point, focusNoteInput = false) {
       const emptyState = document.getElementById('empty-state');
       const details = document.getElementById('point-details');
       const loadingOverlay = document.getElementById('elev-loading');
       const sourceBadge = document.getElementById('source-badge');
+      const datumBadge = document.getElementById('datum-badge');
+      const rawMetaEl = document.getElementById('elev-raw-meta');
       const pinValueEl = document.getElementById('parcel-pin-value');
       const parcelMetaEl = document.getElementById('parcel-meta-summary');
       const parcelStatusEl = document.getElementById('parcel-status-note');
+      const sidebarNoteDisplay = document.getElementById('sidebar-note-display');
+      const noteInputEl = document.getElementById('point-note-input');
+      const clearNoteBtn = document.getElementById('clear-note-btn');
 
       if (!point) {
         emptyState.classList.remove('hidden');
         details.classList.add('hidden');
         sourceBadge.textContent = 'Ready';
         sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
+        if (sidebarNoteDisplay) {
+          sidebarNoteDisplay.innerHTML = `<span class="text-[11px] italic text-slate-400">No note added yet.</span>`;
+        }
+        if (noteInputEl) noteInputEl.value = '';
+        if (clearNoteBtn) clearNoteBtn.classList.add('hidden');
         return;
       }
 
       emptyState.classList.add('hidden');
       details.classList.remove('hidden');
+
+      const hasNote = Boolean(point.note && point.note.trim().length > 0);
+      if (sidebarNoteDisplay) {
+        sidebarNoteDisplay.innerHTML = hasNote
+          ? `<span class="font-medium text-indigo-950">${escapeHtml(point.note)}</span>`
+          : `<span class="text-[11px] italic text-slate-400">No note added yet.</span>`;
+      }
+
+      if (noteInputEl) {
+        noteInputEl.value = point.note || '';
+        if (focusNoteInput && !isPanelCollapsed && window.innerWidth >= 640) {
+          setTimeout(() => noteInputEl.focus({ preventScroll: true }), 80);
+        }
+      }
+      if (clearNoteBtn) {
+        clearNoteBtn.classList.toggle('hidden', !hasNote);
+      }
 
       document.getElementById('coord-lat-dd').textContent = `${point.lat.toFixed(6)}°`;
       document.getElementById('coord-lng-dd').textContent = `${point.lng.toFixed(6)}°`;
@@ -1132,6 +1626,10 @@
         loadingOverlay.classList.remove('hidden');
         sourceBadge.textContent = 'Querying...';
         sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200';
+        datumBadge.textContent = PRIMARY_VERTICAL_DATUM;
+        rawMetaEl.classList.add('hidden');
+        document.getElementById('source-comparison-list').innerHTML = `<div class="text-[10px] text-blue-600 animate-pulse">Comparing DE 2023 LiDAR DEM &amp; USGS 3DEP EPQS...</div>`;
+        document.getElementById('source-comparison-note').classList.add('hidden');
         pinValueEl.textContent = 'Querying PIN...';
         pinValueEl.className = 'text-xs font-mono font-semibold text-amber-700 mt-1 animate-pulse';
         parcelMetaEl.classList.add('hidden');
@@ -1171,17 +1669,35 @@
           }
         }
 
-        if (point.elevation) {
-          document.getElementById('elev-primary').innerHTML = `${point.elevation.feet.toFixed(2)} <span class="text-xs font-sans font-normal text-slate-300">ft</span>`;
-          document.getElementById('elev-secondary').textContent = `${point.elevation.meters.toFixed(2)} m`;
-          sourceBadge.textContent = point.elevation.source;
-          sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+        if (point.elevation && point.elevation.meters !== null) {
+          datumBadge.textContent = point.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM;
+          document.getElementById('elev-primary').innerHTML = `${point.elevation.meters.toFixed(2)} <span class="text-xs font-sans font-normal text-slate-300">m</span>`;
+          document.getElementById('elev-secondary').textContent = `${point.elevation.feet.toFixed(2)} ft`;
+
+          const metaBits = [`Raw: ${point.elevation.rawValueText}`];
+          if (point.elevation.rawUnitMeta) {
+            metaBits.push(`Service unit: ${point.elevation.rawUnitMeta}`);
+          }
+          rawMetaEl.textContent = metaBits.join(' • ');
+          rawMetaEl.classList.remove('hidden');
+
+          if (point.elevation.isFallback) {
+            sourceBadge.textContent = `${point.elevation.source} (Fallback)`;
+            sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200';
+          } else {
+            sourceBadge.textContent = point.elevation.source;
+            sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+          }
         } else {
-          document.getElementById('elev-primary').innerHTML = `N/A <span class="text-xs font-sans font-normal text-slate-400">ft</span>`;
+          datumBadge.textContent = PRIMARY_VERTICAL_DATUM;
+          document.getElementById('elev-primary').innerHTML = `N/A <span class="text-xs font-sans font-normal text-slate-400">m</span>`;
           document.getElementById('elev-secondary').textContent = `No DEM data returned`;
+          rawMetaEl.classList.add('hidden');
           sourceBadge.textContent = 'No Data';
           sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
         }
+
+        renderMultiSourceComparison(point.elevation);
       }
     }
 
@@ -1214,8 +1730,9 @@
 
           const elevBadge = p.loading
             ? `<span class="text-[10px] text-blue-600 font-medium animate-pulse">Loading...</span>`
-            : p.elevation
-            ? `<span class="text-[11px] font-mono font-bold text-slate-800">${p.elevation.feet.toFixed(1)} ft</span>`
+            : p.elevation && p.elevation.meters !== null
+            ? `<div class="text-[11px] font-mono font-bold text-slate-800">${p.elevation.meters.toFixed(2)} m <span class="font-normal text-slate-500">(${p.elevation.feet.toFixed(1)} ft)</span></div>
+               <div class="text-[9px] font-mono text-emerald-700">${p.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM}</div>`
             : `<span class="text-[10px] text-slate-400">N/A</span>`;
 
           const pinBadge = p.loading
@@ -1223,6 +1740,10 @@
             : p.parcel && p.parcel.pin
             ? `<span class="text-[10px] font-mono font-semibold text-amber-800 bg-amber-100/90 px-1.5 py-0.2 rounded">PIN: ${p.parcel.pin}</span>`
             : `<span class="text-[10px] text-slate-400">No PIN</span>`;
+
+          const notePreview = p.note
+            ? `<div class="text-[10px] text-indigo-700 font-medium truncate mt-0.5">Note: ${escapeHtml(p.note)}</div>`
+            : '';
 
           return `
             <div
@@ -1241,6 +1762,7 @@
                     ${pinBadge}
                     <span class="text-[10px] text-slate-400 truncate">${p.label ? p.label : p.timestamp}</span>
                   </div>
+                  ${notePreview}
                 </div>
               </div>
               <div class="text-right shrink-0">
@@ -1253,8 +1775,37 @@
     }
 
     // =========================================================================
-    // CLIPBOARD & TOAST UTILITIES
+    // POINT NOTE & CLIPBOARD HELPERS
     // =========================================================================
+    function saveActivePointNote(rawNoteText, targetPointId = activePointId) {
+      const point = droppedPoints.find((item) => item.id === targetPointId);
+      if (!point) return;
+
+      const cleaned = (rawNoteText || '').trim();
+      point.note = cleaned;
+
+      if (point.marker) {
+        point.marker.setPopupContent(buildPopupHTML(point));
+      }
+
+      if (activePointId === point.id) {
+        updateInspectorUI(point);
+      }
+      renderHistoryList();
+      showToast(cleaned ? 'Point note saved!' : 'Point note cleared');
+    }
+
+    function handlePopupNoteSubmit(event, pointId) {
+      event.preventDefault();
+      event.stopPropagation();
+      const inputEl = document.getElementById(`popup-note-input-${pointId}`);
+      saveActivePointNote(inputEl ? inputEl.value : '', pointId);
+    }
+
+    function clearPointNoteFromPopup(pointId) {
+      saveActivePointNote('', pointId);
+    }
+
     let toastTimeout = null;
     function showToast(message) {
       const toast = document.getElementById('toast');
@@ -1364,10 +1915,10 @@
     // Copy Buttons
     document.getElementById('copy-elev-btn').addEventListener('click', () => {
       const p = droppedPoints.find((item) => item.id === activePointId);
-      if (!p || !p.elevation) return;
+      if (!p || !p.elevation || p.elevation.meters === null) return;
       copyTextToClipboard(
-        `${p.elevation.feet.toFixed(2)} ft (${p.elevation.meters.toFixed(2)} m)`,
-        'Elevation copied!'
+        `${p.elevation.meters.toFixed(2)} m (${p.elevation.feet.toFixed(2)} ft) [${p.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM}]`,
+        'Elevation & datum copied!'
       );
     });
 
@@ -1389,8 +1940,9 @@
     document.getElementById('copy-all-btn').addEventListener('click', () => {
       const p = droppedPoints.find((item) => item.id === activePointId);
       if (!p) return;
-      const elevStr = p.elevation
-        ? `${p.elevation.feet.toFixed(2)} ft (${p.elevation.meters.toFixed(2)} m) [${p.elevation.source}]`
+      const datumLabel = (p.elevation && p.elevation.verticalDatum) || PRIMARY_VERTICAL_DATUM;
+      const elevStr = p.elevation && p.elevation.meters !== null
+        ? `${p.elevation.meters.toFixed(2)} m (${p.elevation.feet.toFixed(2)} ft) • ${datumLabel} • Raw: ${p.elevation.rawValueText} [${p.elevation.source}]`
         : 'Unavailable';
       const pinStr = p.parcel && p.parcel.pin ? p.parcel.pin : 'None / Unavailable';
       const report = [
@@ -1398,10 +1950,35 @@
         `Parcel PIN: ${pinStr}`,
         `Latitude:  ${p.lat.toFixed(6)}° (${p.latDMS})`,
         `Longitude: ${p.lng.toFixed(6)}° (${p.lngDMS})`,
-        `Elevation: ${elevStr}`
+        `Elevation: ${elevStr}`,
+        ...(p.note ? [`Note:      ${p.note}`] : [])
       ].join('\n');
       copyTextToClipboard(report, 'Full point report copied!');
     });
+
+    // Save & Clear Point Note Handlers
+    const saveNoteBtn = document.getElementById('save-note-btn');
+    const clearNoteBtn = document.getElementById('clear-note-btn');
+    const pointNoteInput = document.getElementById('point-note-input');
+
+    if (saveNoteBtn && pointNoteInput) {
+      saveNoteBtn.addEventListener('click', () => {
+        saveActivePointNote(pointNoteInput.value);
+      });
+      pointNoteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveActivePointNote(pointNoteInput.value);
+        }
+      });
+    }
+
+    if (clearNoteBtn && pointNoteInput) {
+      clearNoteBtn.addEventListener('click', () => {
+        pointNoteInput.value = '';
+        saveActivePointNote('');
+      });
+    }
 
     // Clear History
     document.getElementById('clear-history-btn').addEventListener('click', () => {
@@ -1417,20 +1994,49 @@
     // Export CSV
     document.getElementById('export-csv-btn').addEventListener('click', () => {
       if (droppedPoints.length === 0) return;
-      const headers = ['Point_Number', 'Label', 'Parcel_PIN', 'Parcel_Details', 'Latitude_DD', 'Longitude_DD', 'Latitude_DMS', 'Longitude_DMS', 'Elevation_Feet', 'Elevation_Meters', 'DEM_Source'];
-      const rows = droppedPoints.map((p) => [
-        p.number,
-        `"${(p.label || '').replace(/"/g, '""')}"`,
-        `"${(p.parcel && p.parcel.pin ? p.parcel.pin : '').replace(/"/g, '""')}"`,
-        `"${(p.parcel && p.parcel.metadata ? p.parcel.metadata : '').replace(/"/g, '""')}"`,
-        p.lat.toFixed(6),
-        p.lng.toFixed(6),
-        `"${p.latDMS}"`,
-        `"${p.lngDMS}"`,
-        p.elevation ? p.elevation.feet.toFixed(2) : '',
-        p.elevation ? p.elevation.meters.toFixed(2) : '',
-        `"${p.elevation ? p.elevation.source : 'N/A'}"`
-      ]);
+      const headers = [
+        'Point_Number',
+        'Label',
+        'Note',
+        'Parcel_PIN',
+        'Parcel_Details',
+        'Latitude_DD',
+        'Longitude_DD',
+        'Latitude_DMS',
+        'Longitude_DMS',
+        'Elevation_Meters',
+        'Elevation_Feet',
+        'Raw_DEM_Value',
+        'Vertical_Datum',
+        'Horizontal_CRS',
+        'DEM_Source',
+        'USGS_3DEP_Meters',
+        'Delta_vs_DE_DEM_Meters'
+      ];
+      const rows = droppedPoints.map((p) => {
+        const usgsCheck = p.elevation && Array.isArray(p.elevation.checks)
+          ? p.elevation.checks.find((c) => c.source === 'USGS 3DEP EPQS')
+          : null;
+        return [
+          p.number,
+          `"${(p.label || '').replace(/"/g, '""')}"`,
+          `"${(p.note || '').replace(/"/g, '""')}"`,
+          `"${(p.parcel && p.parcel.pin ? p.parcel.pin : '').replace(/"/g, '""')}"`,
+          `"${(p.parcel && p.parcel.metadata ? p.parcel.metadata : '').replace(/"/g, '""')}"`,
+          p.lat.toFixed(6),
+          p.lng.toFixed(6),
+          `"${p.latDMS}"`,
+          `"${p.lngDMS}"`,
+          p.elevation && p.elevation.meters !== null ? p.elevation.meters.toFixed(3) : '',
+          p.elevation && p.elevation.feet !== null ? p.elevation.feet.toFixed(3) : '',
+          `"${(p.elevation && p.elevation.rawValueText ? p.elevation.rawValueText : '').replace(/"/g, '""')}"`,
+          `"${((p.elevation && p.elevation.verticalDatum) || PRIMARY_VERTICAL_DATUM).replace(/"/g, '""')}"`,
+          `"${PRIMARY_HORIZONTAL_CRS}"`,
+          `"${p.elevation ? p.elevation.source : 'N/A'}"`,
+          usgsCheck && usgsCheck.available && usgsCheck.meters !== null ? usgsCheck.meters.toFixed(3) : '',
+          usgsCheck && usgsCheck.available && usgsCheck.deltaMeters !== null ? usgsCheck.deltaMeters.toFixed(3) : ''
+        ];
+      });
 
       const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
       const encodedUri = encodeURI(csvContent);
@@ -1552,8 +2158,8 @@
       lucide.createIcons();
     });
 
-    // Locate User GPS
-    document.getElementById('locate-me-btn').addEventListener('click', () => {
+    // Locate User GPS (supports both top-right Locate Me button and bottom bar button)
+    function triggerLocateMe() {
       if (!navigator.geolocation) {
         showToast('Geolocation not supported by your browser');
         return;
@@ -1565,12 +2171,18 @@
           map.flyTo([latitude, longitude], 15, { duration: 1 });
           dropPointAt(latitude, longitude, 'My GPS Location');
         },
-        () => {
-          showToast('Unable to retrieve GPS location');
+        (err) => {
+          const msg = err && err.code === 1
+            ? 'Location permission denied'
+            : 'Unable to retrieve GPS location';
+          showToast(msg);
         },
         { enableHighAccuracy: true, timeout: 8000 }
       );
-    });
+    }
+
+    document.getElementById('locate-me-btn').addEventListener('click', triggerLocateMe);
+    document.getElementById('locate-me-top-btn').addEventListener('click', triggerLocateMe);
   </script>
 </body>
 </html>
