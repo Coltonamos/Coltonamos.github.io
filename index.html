@@ -177,14 +177,19 @@
 
     <!-- Active Point Inspection Card -->
     <div id="inspector-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3 sm:p-3.5 pointer-events-auto transition-all shrink-0">
-      <div class="flex items-center justify-between mb-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
         <div class="flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-blue-600"></span>
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600">Selected Point</h2>
         </div>
-        <span id="source-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-          Ready
-        </span>
+        <div class="flex items-center gap-1.5">
+          <button id="clear-selection-btn" type="button" title="Deselect Active Point" class="hidden px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full border border-slate-200 transition">
+            Clear Selection
+          </button>
+          <span id="source-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+            Ready
+          </span>
+        </div>
       </div>
 
       <!-- Empty State -->
@@ -326,21 +331,49 @@
       </div>
     </div>
 
-    <!-- Dropped Points History Card -->
-    <div id="history-card" class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/80 p-3 sm:p-3.5 pointer-events-auto flex flex-col min-h-[6.5rem] max-h-48 sm:max-h-56 shrink-0">
-      <div class="flex items-center justify-between mb-2">
+  </div>
+
+  <!-- Top Right Floating History & Layer Switcher -->
+  <div class="fixed bottom-4 right-2.5 sm:bottom-auto sm:top-3 sm:right-3 z-[1000] flex flex-col items-end gap-2 max-w-[calc(100vw-1.25rem)]">
+    <div class="flex items-center gap-2">
+      <button
+        id="history-toggle-btn"
+        type="button"
+        class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
+      >
+        <i data-lucide="history" class="w-4 h-4 text-blue-600"></i>
+        <span>Point History</span>
+        <span id="history-count" class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-blue-50 text-blue-700 border border-blue-200">0</span>
+      </button>
+
+      <button
+        id="layers-toggle-btn"
+        type="button"
+        class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
+      >
+        <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+        <span>Map Layers</span>
+      </button>
+    </div>
+
+    <!-- Collapsible Point History Popover -->
+    <div id="history-popover" class="hidden w-80 max-w-[calc(100vw-1.25rem)] max-h-[65dvh] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/80 p-3.5 flex flex-col">
+      <div class="flex items-center justify-between mb-2 shrink-0">
         <div class="flex items-center gap-1.5">
           <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
-          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600">Point History (<span id="history-count">0</span>)</h3>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600">Point History</h3>
         </div>
         <div class="flex items-center gap-1">
-        <button id="export-csv-btn" title="Export History as CSV" class="hidden px-2.5 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition">
-          CSV
-        </button>
-        <button id="clear-history-btn" title="Clear All Points" class="hidden px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition">
-          Clear
-        </button>
-      </div>
+          <button id="export-csv-btn" title="Export History as CSV" class="hidden px-2.5 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition">
+            CSV
+          </button>
+          <button id="clear-history-btn" title="Clear All Points" class="hidden px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition">
+            Clear
+          </button>
+          <button id="close-history-btn" type="button" title="Collapse Point History" class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
       </div>
 
       <div id="history-list" class="overflow-y-auto space-y-1.5 pr-1 flex-1">
@@ -348,19 +381,7 @@
       </div>
     </div>
 
-  </div>
-
-  <!-- Top Right Floating Layer & Basemap Switcher -->
-  <div class="fixed bottom-4 right-2.5 sm:bottom-auto sm:top-3 sm:right-3 z-[1000] flex flex-col items-end gap-2 max-w-[calc(100vw-1.25rem)]">
-    <button
-      id="layers-toggle-btn"
-      type="button"
-      class="bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 px-3.5 py-2.5 rounded-2xl shadow-xl border border-slate-200/80 flex items-center gap-2 text-xs font-semibold transition"
-    >
-      <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
-      <span>Map Layers</span>
-    </button>
-
+    <!-- Collapsible Map Layers Popover -->
     <div id="layers-popover" class="hidden w-72 max-w-[calc(100vw-1.25rem)] max-h-[65dvh] overflow-y-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/80 p-3.5 space-y-3">
       <div>
         <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Basemap</div>
@@ -1377,6 +1398,24 @@
       }
     }
 
+    function clearSelection() {
+      const current = activePointId !== null
+        ? droppedPoints.find((p) => p.id === activePointId)
+        : null;
+
+      if (current && current.marker) {
+        current.marker.closePopup();
+      }
+      map.closePopup();
+
+      activePointId = null;
+      highlightedParcelLayer.clearLayers();
+      refreshAllMarkerIcons();
+      updateInspectorUI(null);
+      renderHistoryList();
+      showToast('Selection cleared');
+    }
+
     async function dropPointAt(rawLat, rawLng, label = '') {
       const lat = Number(rawLat);
       const lng = ((((Number(rawLng) + 180) % 360) + 360) % 360) - 180;
@@ -1557,6 +1596,7 @@
     function updateInspectorUI(point, focusNoteInput = false) {
       const emptyState = document.getElementById('empty-state');
       const details = document.getElementById('point-details');
+      const clearSelectionBtn = document.getElementById('clear-selection-btn');
       const loadingOverlay = document.getElementById('elev-loading');
       const sourceBadge = document.getElementById('source-badge');
       const datumBadge = document.getElementById('datum-badge');
@@ -1571,6 +1611,7 @@
       if (!point) {
         emptyState.classList.remove('hidden');
         details.classList.add('hidden');
+        if (clearSelectionBtn) clearSelectionBtn.classList.add('hidden');
         sourceBadge.textContent = 'Ready';
         sourceBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200';
         if (sidebarNoteDisplay) {
@@ -1583,6 +1624,7 @@
 
       emptyState.classList.add('hidden');
       details.classList.remove('hidden');
+      if (clearSelectionBtn) clearSelectionBtn.classList.remove('hidden');
 
       const hasNote = Boolean(point.note && point.note.trim().length > 0);
       if (sidebarNoteDisplay) {
@@ -1896,154 +1938,36 @@
       }
     });
 
-    // Copy Buttons
-    document.getElementById('copy-elev-btn').addEventListener('click', () => {
-      const p = droppedPoints.find((item) => item.id === activePointId);
-      if (!p || !p.elevation || p.elevation.meters === null) return;
-      copyTextToClipboard(
-        `${p.elevation.meters.toFixed(2)} m (${p.elevation.feet.toFixed(2)} ft) [${p.elevation.verticalDatum || PRIMARY_VERTICAL_DATUM}]`,
-        'Elevation & datum copied!'
-      );
-    });
-
-    document.getElementById('copy-coords-btn').addEventListener('click', () => {
-      const p = droppedPoints.find((item) => item.id === activePointId);
-      if (!p) return;
-      copyTextToClipboard(`${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`, 'Coordinates copied!');
-    });
-
-    document.getElementById('copy-pin-btn').addEventListener('click', () => {
-      const p = droppedPoints.find((item) => item.id === activePointId);
-      if (!p || !p.parcel || !p.parcel.pin || !p.parcel.hasPin) {
-        showToast('No PIN available for this point');
-        return;
-      }
-      copyTextToClipboard(p.parcel.pin, `Parcel PIN (${p.parcel.pin}) copied!`);
-    });
-
-    document.getElementById('copy-all-btn').addEventListener('click', () => {
-      const p = droppedPoints.find((item) => item.id === activePointId);
-      if (!p) return;
-      const datumLabel = (p.elevation && p.elevation.verticalDatum) || PRIMARY_VERTICAL_DATUM;
-      const elevStr = p.elevation && p.elevation.meters !== null
-        ? `${p.elevation.meters.toFixed(2)} m (${p.elevation.feet.toFixed(2)} ft) • ${datumLabel} • Raw: ${p.elevation.rawValueText} [${p.elevation.source}]`
-        : 'Unavailable';
-      const pinStr = p.parcel && p.parcel.pin ? p.parcel.pin : 'None / Unavailable';
-      const report = [
-        `Point #${p.number}${p.label ? ` (${p.label})` : ''}`,
-        `Parcel PIN: ${pinStr}`,
-        `Latitude:  ${p.lat.toFixed(6)}° (${p.latDMS})`,
-        `Longitude: ${p.lng.toFixed(6)}° (${p.lngDMS})`,
-        `Elevation: ${elevStr}`,
-        ...(p.note ? [`Note:      ${p.note}`] : [])
-      ].join('\n');
-      copyTextToClipboard(report, 'Full point report copied!');
-    });
-
-    // Save & Clear Point Note Handlers
-    const saveNoteBtn = document.getElementById('save-note-btn');
-    const clearNoteBtn = document.getElementById('clear-note-btn');
-    const pointNoteInput = document.getElementById('point-note-input');
-
-    if (saveNoteBtn && pointNoteInput) {
-      saveNoteBtn.addEventListener('click', () => {
-        saveActivePointNote(pointNoteInput.value);
-      });
-      pointNoteInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          saveActivePointNote(pointNoteInput.value);
-        }
-      });
-    }
-
-    if (clearNoteBtn && pointNoteInput) {
-      clearNoteBtn.addEventListener('click', () => {
-        pointNoteInput.value = '';
-        saveActivePointNote('');
-      });
-    }
-
-    // Clear History
-    document.getElementById('clear-history-btn').addEventListener('click', () => {
-      markersLayer.clearLayers();
-      highlightedParcelLayer.clearLayers();
-      droppedPoints = [];
-      activePointId = null;
-      updateInspectorUI(null);
-      renderHistoryList();
-      showToast('All points cleared');
-    });
-
-    // Export CSV
-    document.getElementById('export-csv-btn').addEventListener('click', () => {
-      if (droppedPoints.length === 0) return;
-      const headers = [
-        'Point_Number',
-        'Label',
-        'Note',
-        'Parcel_PIN',
-        'Parcel_Details',
-        'Latitude_DD',
-        'Longitude_DD',
-        'Latitude_DMS',
-        'Longitude_DMS',
-        'Elevation_Meters',
-        'Elevation_Feet',
-        'Raw_DEM_Value',
-        'Vertical_Datum',
-        'Horizontal_CRS',
-        'DEM_Source',
-        'USGS_3DEP_Meters',
-        'Delta_vs_DE_DEM_Meters'
-      ];
-      const rows = droppedPoints.map((p) => {
-        const usgsCheck = p.elevation && Array.isArray(p.elevation.checks)
-          ? p.elevation.checks.find((c) => c.source === 'USGS 3DEP EPQS')
-          : null;
-        return [
-          p.number,
-          `"${(p.label || '').replace(/"/g, '""')}"`,
-          `"${(p.note || '').replace(/"/g, '""')}"`,
-          `"${(p.parcel && p.parcel.pin ? p.parcel.pin : '').replace(/"/g, '""')}"`,
-          `"${(p.parcel && p.parcel.metadata ? p.parcel.metadata : '').replace(/"/g, '""')}"`,
-          p.lat.toFixed(6),
-          p.lng.toFixed(6),
-          `"${p.latDMS}"`,
-          `"${p.lngDMS}"`,
-          p.elevation && p.elevation.meters !== null ? p.elevation.meters.toFixed(3) : '',
-          p.elevation && p.elevation.feet !== null ? p.elevation.feet.toFixed(3) : '',
-          `"${(p.elevation && p.elevation.rawValueText ? p.elevation.rawValueText : '').replace(/"/g, '""')}"`,
-          `"${((p.elevation && p.elevation.verticalDatum) || PRIMARY_VERTICAL_DATUM).replace(/"/g, '""')}"`,
-          `"${PRIMARY_HORIZONTAL_CRS}"`,
-          `"${p.elevation ? p.elevation.source : 'N/A'}"`,
-          usgsCheck && usgsCheck.available && usgsCheck.meters !== null ? usgsCheck.meters.toFixed(3) : '',
-          usgsCheck && usgsCheck.available && usgsCheck.deltaMeters !== null ? usgsCheck.deltaMeters.toFixed(3) : ''
-        ];
-      });
-
-      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `delaware_elevation_parcel_points_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      showToast('CSV exported!');
-    });
-
-    // Layers Popover Toggle
+    // History & Layers Popover Toggles
+    const historyToggleBtn = document.getElementById('history-toggle-btn');
+    const historyPopover = document.getElementById('history-popover');
+    const closeHistoryBtn = document.getElementById('close-history-btn');
     const layersToggleBtn = document.getElementById('layers-toggle-btn');
     const layersPopover = document.getElementById('layers-popover');
+
+    historyToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      layersPopover.classList.add('hidden');
+      historyPopover.classList.toggle('hidden');
+    });
+
+    closeHistoryBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      historyPopover.classList.add('hidden');
+    });
+
     layersToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      historyPopover.classList.add('hidden');
       layersPopover.classList.toggle('hidden');
     });
 
     document.addEventListener('click', (e) => {
       if (!layersPopover.contains(e.target) && !layersToggleBtn.contains(e.target)) {
         layersPopover.classList.add('hidden');
+      }
+      if (!historyPopover.contains(e.target) && !historyToggleBtn.contains(e.target)) {
+        historyPopover.classList.add('hidden');
       }
     });
 
@@ -2125,21 +2049,25 @@
       isPanelCollapsed = !isPanelCollapsed;
       const headerControls = document.getElementById('collapsible-header-controls');
       const inspectorCard = document.getElementById('inspector-card');
-      const historyCard = document.getElementById('history-card');
       const icon = document.getElementById('toggle-panel-icon');
 
       if (isPanelCollapsed) {
         headerControls.classList.add('hidden');
         inspectorCard.classList.add('hidden');
-        historyCard.classList.add('hidden');
         icon.setAttribute('data-lucide', 'chevron-down');
       } else {
         headerControls.classList.remove('hidden');
         inspectorCard.classList.remove('hidden');
-        historyCard.classList.remove('hidden');
         icon.setAttribute('data-lucide', 'chevron-up');
       }
       lucide.createIcons();
+    });
+
+    // Clear Active Selection Button
+    document.getElementById('clear-selection-btn').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearSelection();
     });
   </script>
 </body>
