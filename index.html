@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Delaware FirstMap 2023 LiDAR Elevation Explorer</title>
+  <title>Delaware Explorer</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -398,10 +398,6 @@
             <input type="radio" name="basemap" value="satellite" class="accent-blue-600" />
             <span>Satellite Imagery (Esri)</span>
           </label>
-          <label class="flex items-center gap-2.5 p-2.5 sm:p-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-medium text-slate-700">
-            <input type="radio" name="basemap" value="dark" class="accent-blue-600" />
-            <span>Dark Canvas (CartoDB)</span>
-          </label>
         </div>
       </div>
 
@@ -502,11 +498,6 @@
       }),
       satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, USDA FSA, USGS',
-        maxZoom: 19
-      }),
-      dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
         maxZoom: 19
       })
     };
